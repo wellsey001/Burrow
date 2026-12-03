@@ -8,6 +8,7 @@ import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.protocol.commons.EnumWithValue
 import com.hierynomus.security.bc.BCSecurityProvider
 import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.common.SMBRuntimeException
 import com.hierynomus.smbj.SmbConfig
 import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.session.Session
@@ -30,6 +31,7 @@ import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import java.util.EnumSet
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import kotlin.coroutines.coroutineContext
 
 /** A file, folder or share on a network server. [path] is relative to the share, using "\". */
@@ -65,14 +67,25 @@ class SmbBrowser {
 
     @Synchronized
     private fun session(s: NetServer): Session {
-        sessions[s.id]?.let { if (it.connection.isConnected) return it }
+        sessions[s.id]?.let {
+            if (it.connection.isConnected) return it
+            sessions.remove(s.id)
+        }
+        // smbj hands back a pooled connection to the same host if it has one, so a connection
+        // left over from a failed sign-in would be reused with no credits left (the
+        // "Not enough credits (0 available)" error). Any failure here therefore force-closes it.
         val conn = client.connect(s.host.trim())
         val auth = if (s.username.isBlank()) {
             AuthenticationContext.guest()
         } else {
             AuthenticationContext(s.username.trim(), s.password.toCharArray(), s.domain.trim().ifBlank { null })
         }
-        val session = conn.authenticate(auth)
+        val session = try {
+            conn.authenticate(auth)
+        } catch (e: Exception) {
+            runCatching { conn.close(true) }
+            throw e
+        }
         sessions[s.id] = session
         return session
     }
@@ -93,7 +106,9 @@ class SmbBrowser {
         shares.keys.filter { it.startsWith("${s.id}/") }.forEach { k ->
             runCatching { shares.remove(k)?.close() }
         }
-        sessions.remove(s.id)?.let { runCatching { it.connection.close() } }
+        // force = true: a plain close() only lowers smbj's usage count and can leave a broken
+        // connection in its pool, which the next connect() would hand straight back.
+        sessions.remove(s.id)?.let { runCatching { it.connection.close(true) } }
     }
 
     /**
@@ -330,6 +345,10 @@ class SmbBrowser {
                         "STATUS_ACCOUNT_DISABLED", "STATUS_ACCOUNT_RESTRICTION" -> "That account isn't allowed to sign in"
                         else -> "The server said: " + status.removePrefix("STATUS_").lowercase().replace('_', ' ')
                     }
+                    is SMBRuntimeException -> if (t.message?.contains("credits") == true) {
+                        return "The connection to $host got stuck. Try again."
+                    }
+                    is TimeoutException -> return "$host took too long to answer. Try again."
                     is UnknownHostException -> return "Couldn't find \"$host\". Try its IP address instead."
                     is ConnectException, is NoRouteToHostException, is SocketTimeoutException ->
                         return "Couldn't reach $host. Check you're on the same Wi-Fi and file sharing (SMB) is on."
