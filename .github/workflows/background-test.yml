@@ -1,0 +1,79 @@
+name: Background transfer test
+
+# Downloads a large file from a Samba share on an emulator, sends Burrow to the background,
+# swipes it out of Recents, and checks the download keeps going and finishes.
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Samba with a 1 GB file
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba >/dev/null
+          sudo useradd -M -s /usr/sbin/nologin wellsey
+          (echo secret; echo secret) | sudo smbpasswd -s -a wellsey
+          sudo mkdir -p /srv/media
+          sudo head -c 1073741824 /dev/urandom | sudo tee /srv/media/big.bin >/dev/null
+          sudo chown -R wellsey /srv/media
+          sudo tee /etc/samba/smb.conf >/dev/null <<'CONF'
+          [global]
+             server role = standalone server
+             map to guest = Bad User
+             server min protocol = SMB2
+          [media]
+             path = /srv/media
+             read only = no
+             valid users = wellsey
+          CONF
+          sudo systemctl restart smbd
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: bash .github/background-test.sh
+
+      - name: Print screenshots
+        if: always()
+        run: |
+          pip install --quiet pillow
+          python3 - <<'PY'
+          import base64, glob, io
+          from PIL import Image
+          for p in sorted(glob.glob("out/*.png")):
+              try:
+                  im = Image.open(p).convert("RGB")
+              except Exception as e:
+                  print("BAD", p, e); continue
+              im.thumbnail((400, 900))
+              b = io.BytesIO(); im.save(b, "JPEG", quality=70)
+              print("SHOT-BEGIN " + p.split("/")[-1])
+              print(base64.b64encode(b.getvalue()).decode())
+              print("SHOT-END")
+          PY
