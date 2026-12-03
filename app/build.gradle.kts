@@ -58,6 +58,18 @@ android {
     buildFeatures {
         compose = true
     }
+    packaging {
+        resources {
+            // Duplicate licence and Java-module files from the SMB libraries
+            excludes += setOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
+                "META-INF/versions/9/module-info.class",
+            )
+        }
+    }
 }
 
 dependencies {
@@ -79,4 +91,8 @@ dependencies {
 
     // Thumbnails for photos, videos, music and APKs
     implementation("io.coil-kt:coil-compose:2.7.0")
+
+    // Network shares (SMB 2/3): smbj for files, smbj-rpc to list a server's shares
+    implementation("com.hierynomus:smbj:0.14.0")
+    implementation("com.rapid7.client:dcerpc:0.12.13")
 }

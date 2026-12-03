@@ -51,11 +51,13 @@ import androidx.navigation.compose.rememberNavController
 import com.wellsey.burrow.data.FileEntry
 import com.wellsey.burrow.data.ListKind
 import com.wellsey.burrow.ui.FilesViewModel
+import com.wellsey.burrow.ui.NetworkViewModel
 import com.wellsey.burrow.ui.components.ProgressBanner
 import com.wellsey.burrow.ui.screens.BrowserScreen
 import com.wellsey.burrow.ui.screens.CleanupScreen
 import com.wellsey.burrow.ui.screens.HomeScreen
 import com.wellsey.burrow.ui.screens.ListScreen
+import com.wellsey.burrow.ui.screens.NetworkScreen
 import com.wellsey.burrow.ui.screens.PermissionScreen
 import com.wellsey.burrow.ui.screens.SearchScreen
 import com.wellsey.burrow.ui.screens.hasAllFilesAccess
@@ -66,6 +68,7 @@ import java.io.File
 
 class MainActivity : ComponentActivity() {
     private val vm: FilesViewModel by viewModels()
+    private val net: NetworkViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -73,7 +76,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             BurrowTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
-                    BurrowRoot(vm)
+                    BurrowRoot(vm, net)
                 }
             }
         }
@@ -87,7 +90,7 @@ private enum class Tab(val label: String, val icon: ImageVector, val selectedIco
 }
 
 @Composable
-private fun BurrowRoot(vm: FilesViewModel) {
+private fun BurrowRoot(vm: FilesViewModel, net: NetworkViewModel) {
     var granted by remember { mutableStateOf(hasAllFilesAccess()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         granted = hasAllFilesAccess()
@@ -105,12 +108,14 @@ private fun BurrowRoot(vm: FilesViewModel) {
 
     val context = LocalContext.current
     val snackbar = remember { SnackbarHostState() }
-    val progress by vm.progress.collectAsStateWithLifecycle()
+    val localProgress by vm.progress.collectAsStateWithLifecycle()
+    val netProgress by net.progress.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var zipChoice by remember { mutableStateOf<FileEntry?>(null) }
     val nav = rememberNavController()
 
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.showSnackbar(it) } }
+    LaunchedEffect(Unit) { net.messages.collect { snackbar.showSnackbar(it) } }
 
     val openEntry: (FileEntry) -> Unit = { e ->
         when {
@@ -136,7 +141,8 @@ private fun BurrowRoot(vm: FilesViewModel) {
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column {
-                progress?.let { ProgressBanner(it, onCancel = { vm.cancelOp() }) }
+                localProgress?.let { ProgressBanner(it, onCancel = { vm.cancelOp() }) }
+                    ?: netProgress?.let { ProgressBanner(it, onCancel = { net.cancelOp() }) }
                 NavigationBar {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
@@ -172,6 +178,11 @@ private fun BurrowRoot(vm: FilesViewModel) {
                             onOpenList = { nav.navigate("list/${it.name}") },
                             onOpenFile = openEntry,
                             onSearch = { nav.navigate("search") },
+                            net = net,
+                            onOpenServer = { server ->
+                                net.openServer(server)
+                                nav.navigate("network")
+                            },
                         )
                         Tab.Browse -> BrowserScreen(
                             vm = vm,
@@ -191,6 +202,14 @@ private fun BurrowRoot(vm: FilesViewModel) {
                         onBack = { nav.popBackStack() },
                         onOpenFile = openEntry,
                         onShowInFolder = showInFolder,
+                    )
+                }
+                composable("network") {
+                    NetworkScreen(
+                        vm = vm,
+                        net = net,
+                        onBack = { nav.popBackStack() },
+                        onOpenLocalFile = { f -> if (!openFile(context, f)) openWith(context, f) },
                     )
                 }
                 composable("search") {

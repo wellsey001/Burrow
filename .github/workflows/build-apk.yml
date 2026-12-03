@@ -3,10 +3,10 @@ name: Build APK
 # Builds an installable APK on GitHub's servers whenever you push to main
 # (or when you press "Run workflow" on the Actions tab), checks it, and
 # publishes it on the repository's Releases page so you can install it
-# straight from your phone.
+# straight from your phone. Pushes to other branches are built and checked
+# (the APK is attached to the run) but not published.
 on:
   push:
-    branches: [main]
     # Text-only changes (like this README) don't need a new APK.
     paths-ignore:
       - "**.md"
@@ -62,6 +62,7 @@ jobs:
           path: Burrow.apk
 
       - name: Publish release
+        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

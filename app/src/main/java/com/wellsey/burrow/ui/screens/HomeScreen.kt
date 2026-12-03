@@ -1,6 +1,20 @@
 package com.wellsey.burrow.ui.screens
 
 import android.os.Environment
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.wellsey.burrow.net.NetServer
+import com.wellsey.burrow.ui.NetworkViewModel
+import com.wellsey.burrow.ui.components.ServerDialog
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -67,8 +81,14 @@ fun HomeScreen(
     onOpenList: (ListKind) -> Unit,
     onOpenFile: (FileEntry) -> Unit,
     onSearch: () -> Unit,
+    net: NetworkViewModel,
+    onOpenServer: (NetServer) -> Unit,
 ) {
     val volumes by vm.volumes.collectAsStateWithLifecycle()
+    val servers by net.servers.collectAsStateWithLifecycle()
+    var addingServer by remember { mutableStateOf(false) }
+    var editingServer by remember { mutableStateOf<NetServer?>(null) }
+    var removingServer by remember { mutableStateOf<NetServer?>(null) }
     val stats by vm.stats.collectAsStateWithLifecycle()
     val scanCount by vm.scanCount.collectAsStateWithLifecycle()
     val lists by vm.lists.collectAsStateWithLifecycle()
@@ -104,6 +124,26 @@ fun HomeScreen(
         ) {
             items(volumes, key = { it.root.path }) { v ->
                 VolumeCard(v, onClick = { onOpenDir(v.root) })
+            }
+
+            item { SectionTitle("Network") }
+            items(servers, key = { it.id }) { server ->
+                ServerCard(
+                    server = server,
+                    onClick = { onOpenServer(server) },
+                    onEdit = { editingServer = server },
+                    onRemove = { removingServer = server },
+                )
+            }
+            item {
+                OutlinedButton(
+                    onClick = { addingServer = true },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (servers.isEmpty()) "Add a network server (Unraid, NAS, PC)" else "Add server")
+                }
             }
 
             item { SectionTitle("Folders") }
@@ -214,6 +254,69 @@ fun HomeScreen(
                             }
                         }
                     }
+                }
+            }
+        }
+    }
+
+    if (addingServer) {
+        ServerDialog(
+            initial = null,
+            onDismiss = { addingServer = false },
+            onSave = { addingServer = false; net.saveServer(it); onOpenServer(it) },
+        )
+    }
+    editingServer?.let { server ->
+        ServerDialog(
+            initial = server,
+            onDismiss = { editingServer = null },
+            onSave = { editingServer = null; net.saveServer(it) },
+        )
+    }
+    removingServer?.let { server ->
+        AlertDialog(
+            onDismissRequest = { removingServer = null },
+            title = { Text("Remove ${server.label}?") },
+            text = { Text("This only removes it from Burrow. Nothing on the server is deleted.") },
+            confirmButton = {
+                TextButton(onClick = { removingServer = null; net.removeServer(server) }) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removingServer = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun ServerCard(server: NetServer, onClick: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 18.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+        ) {
+            Icon(Icons.Filled.Dns, null)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(server.label, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    if (server.username.isBlank()) "${server.host} · guest" else "${server.host} · ${server.username}",
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box {
+                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "Server options") }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() })
                 }
             }
         }

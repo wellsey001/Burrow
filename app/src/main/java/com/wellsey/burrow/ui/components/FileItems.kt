@@ -42,7 +42,13 @@ import com.wellsey.burrow.util.typeStyle
 
 /** The file's type icon, replaced by a real thumbnail for photos, videos, music and APKs. */
 @Composable
-fun FileIcon(entry: FileEntry, size: Dp, modifier: Modifier = Modifier, corner: Dp = 10.dp) {
+fun FileIcon(
+    entry: FileEntry,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    corner: Dp = 10.dp,
+    thumbnails: Boolean = true,
+) {
     val style = typeStyle(entry)
     Box(
         modifier
@@ -52,7 +58,7 @@ fun FileIcon(entry: FileEntry, size: Dp, modifier: Modifier = Modifier, corner: 
         contentAlignment = Alignment.Center,
     ) {
         Icon(style.icon, null, tint = style.tint, modifier = Modifier.size(size * 0.55f))
-        if (hasThumbnail(entry)) {
+        if (thumbnails && hasThumbnail(entry)) {
             AsyncImage(
                 model = FileThumb(entry.path, entry.lastModified),
                 contentDescription = null,
@@ -84,6 +90,7 @@ fun FileRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     showPath: Boolean = false,
+    thumbnails: Boolean = true,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -94,7 +101,7 @@ fun FileRow(
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Box {
-            FileIcon(entry, 44.dp)
+            FileIcon(entry, 44.dp, thumbnails = thumbnails)
             if (selectionMode) SelectMark(selected, Modifier.align(Alignment.BottomEnd))
         }
         Spacer(Modifier.width(14.dp))
@@ -124,6 +131,7 @@ fun FileCell(
     selectionMode: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    thumbnails: Boolean = true,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -135,7 +143,7 @@ fun FileCell(
             .padding(6.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-            FileIcon(entry, size = 400.dp, modifier = Modifier.fillMaxSize(), corner = 14.dp)
+            FileIcon(entry, size = 400.dp, modifier = Modifier.fillMaxSize(), corner = 14.dp, thumbnails = thumbnails)
             if (selectionMode) SelectMark(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
         }
         Text(

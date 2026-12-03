@@ -12,14 +12,14 @@
   <a href="https://github.com/wellsey001/Burrow/releases/latest"><img src="https://img.shields.io/github/v/release/wellsey001/Burrow?label=download&color=2E6B4F" alt="Latest release"></a>
   <a href="https://github.com/wellsey001/Burrow/actions/workflows/build-apk.yml"><img src="https://github.com/wellsey001/Burrow/actions/workflows/build-apk.yml/badge.svg" alt="Build status"></a>
   <img src="https://img.shields.io/badge/Android-11%2B-3DDC84?logo=android&logoColor=white" alt="Android 11+">
-  <img src="https://img.shields.io/badge/internet-none-555" alt="No internet permission">
+  <img src="https://img.shields.io/badge/internet-local%20network%20only-555" alt="Local network only">
 </p>
 
 ---
 
 ## Why Burrow?
 
-- **No ads, no tracking, no internet.** Burrow can't connect to the internet at all, so your files never leave your phone.
+- **No ads, no tracking, no cloud.** Burrow only ever connects to file servers you add yourself on your own network, so your files never go anywhere else.
 - **Finds wasted space.** It points out large files, exact duplicates, old downloads, leftover installers and empty folders. Nothing is deleted until you confirm.
 - **Plays well with others.** After every change, Burrow tells Android's media library, so gallery and music apps update straight away.
 
@@ -41,12 +41,14 @@ Updates install over the top of the old version. To be told about new versions, 
 | **Zip** | Compress files into a zip. Tap a zip to extract it into a new folder. |
 | **Search** | By name, everywhere or just inside the current folder. Results appear as they're found. |
 | **Clean up** | **Large files** over 50 MB; **duplicates** matched by exact contents, where *Select extras* keeps the oldest copy; **old downloads** untouched for 3 months; **APK installers**; **empty folders**. |
+| **Network** | Browse shared folders on an Unraid server, NAS or PC (SMB). Servers on your Wi-Fi are found automatically; leave the username blank for public shares. Tap a file to open it, long-press to download to your phone, rename or delete, and paste copied files to upload them. Passwords are stored encrypted on your phone. |
 | **Progress** | Long copies, moves, zips and extractions show a progress bar with a cancel button. |
 
 ## Troubleshooting
 
 - **"App not installed"**: Burrow needs Android 11 or newer. If you installed a build from before 20 November 2026, uninstall it once first, because it was signed with a different key.
 - **Blocked by Play Protect**: tap **More details → Install anyway**.
+- **Can't connect to a server**: check your phone is on the same Wi-Fi, and that the share is exported over SMB (on Unraid: *Shares → the share → SMB Security Settings → Export: Yes*). If the name doesn't work, use the server's IP address.
 - **Can't see Android/data**: Android blocks every app from reading other apps' private folders. This isn't specific to Burrow.
 
 ## Building it yourself
@@ -56,13 +58,14 @@ Every push to `main` builds a signed APK with GitHub Actions and publishes it un
 <details>
 <summary>Tech and project layout</summary>
 
-Kotlin and Jetpack Compose (Material 3, with your wallpaper colours on Android 12+), with Coil for thumbnails using Android's own thumbnail tools.
+Kotlin and Jetpack Compose (Material 3, with your wallpaper colours on Android 12+), with Coil for thumbnails using Android's own thumbnail tools, and [smbj](https://github.com/hierynomus/smbj) for network shares.
 
 ```
 app/src/main/java/com/wellsey/burrow/
   MainActivity.kt         permission check, tabs, navigation, zip prompt
   data/FileRepository.kt  listing, copy/move/delete, zip/unzip, search, storage scan, duplicates
   data/Thumbnails.kt      photo, video, album art and APK icon thumbnails
+  net/                    SMB network shares (smbj), server discovery, saved servers
   ui/FilesViewModel.kt    app state and actions
   ui/screens/             Home, Browse, Search, Clean up, file lists
 ```
