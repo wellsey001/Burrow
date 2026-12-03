@@ -58,6 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wellsey.burrow.data.FileEntry
 import com.wellsey.burrow.data.SortBy
+import androidx.compose.ui.platform.LocalContext
+import com.wellsey.burrow.net.Loc
+import com.wellsey.burrow.net.Network
 import com.wellsey.burrow.ui.FilesViewModel
 import com.wellsey.burrow.ui.components.FileCell
 import com.wellsey.burrow.ui.components.FileRow
@@ -77,6 +80,8 @@ fun BrowserScreen(
     val loading by vm.loading.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val clip by vm.clip.collectAsStateWithLifecycle()
+    val netClip by Network.clip.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     var selected by remember { mutableStateOf(setOf<String>()) }
     var sortMenu by remember { mutableStateOf(false) }
     var newFolder by remember { mutableStateOf(false) }
@@ -160,14 +165,20 @@ fun BrowserScreen(
             }
         },
         floatingActionButton = {
-            if (selected.isEmpty() && clip == null) {
+            if (selected.isEmpty() && clip == null && netClip == null) {
                 FloatingActionButton(onClick = { newFolder = true }) {
                     Icon(Icons.Filled.CreateNewFolder, "New folder")
                 }
             }
         },
         bottomBar = {
-            clip?.let { c ->
+            netClip?.let { nc ->
+                PasteBar(
+                    text = "${FilesViewModel.plural(nc.entries.size, "item")} from ${nc.server.label} to ${if (nc.cut) "move" else "copy"}",
+                    onCancel = { Network.clip.value = null },
+                    onPaste = { Network.paste(context, Loc.Phone(dir)) { vm.reload() } },
+                )
+            } ?: clip?.let { c ->
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer, tonalElevation = 3.dp) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

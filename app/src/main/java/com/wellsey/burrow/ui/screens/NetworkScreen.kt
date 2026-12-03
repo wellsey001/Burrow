@@ -1,5 +1,6 @@
 package com.wellsey.burrow.ui.screens
 
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
@@ -95,6 +98,7 @@ fun NetworkScreen(
     net: NetworkViewModel,
     onBack: () -> Unit,
     onOpenLocalFile: (File) -> Unit,
+    onStream: (Uri, String) -> Unit,
 ) {
     val location by net.location.collectAsStateWithLifecycle()
     val loc = location ?: run { LaunchedEffect(Unit) { onBack() }; return }
@@ -103,6 +107,7 @@ fun NetworkScreen(
     val error by net.error.collectAsStateWithLifecycle()
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val clip by vm.clip.collectAsStateWithLifecycle()
+    val netClip by net.clip.collectAsStateWithLifecycle()
 
     val byPath = remember(raw) { raw.associateBy { it.path } }
     val entries = remember(raw, prefs) {
@@ -137,7 +142,7 @@ fun NetworkScreen(
             r == null -> Unit
             selected.isNotEmpty() -> toggle(e)
             r.isDir -> net.open(r)
-            else -> net.openFile(r, onOpenLocalFile)
+            else -> net.openFile(r, onOpenLocalFile, onStream)
         }
     }
 
@@ -150,8 +155,11 @@ fun NetworkScreen(
                     navigationIcon = { IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Filled.Close, "Clear selection") } },
                     title = { Text("${chosen.size} selected") },
                     actions = {
-                        IconButton(onClick = { net.download(chosen); selected = emptySet() }) {
-                            Icon(Icons.Filled.Download, "Download to phone")
+                        IconButton(onClick = { vm.clearClip(); net.copy(chosen, cut = false); selected = emptySet() }) {
+                            Icon(Icons.Filled.ContentCopy, "Copy")
+                        }
+                        IconButton(onClick = { vm.clearClip(); net.copy(chosen, cut = true); selected = emptySet() }) {
+                            Icon(Icons.Filled.ContentCut, "Cut")
                         }
                         IconButton(onClick = { deleting = chosen }) { Icon(Icons.Filled.Delete, "Delete") }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
@@ -160,6 +168,11 @@ fun NetworkScreen(
                                 text = { Text("Select all") },
                                 leadingIcon = { Icon(Icons.Filled.SelectAll, null) },
                                 onClick = { menu = false; selected = entries.map { it.path }.toSet() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Download to phone") },
+                                leadingIcon = { Icon(Icons.Filled.Download, null) },
+                                onClick = { menu = false; net.download(chosen); selected = emptySet() },
                             )
                             chosen.singleOrNull()?.let { one ->
                                 DropdownMenuItem(
@@ -215,7 +228,7 @@ fun NetworkScreen(
             }
         },
         floatingActionButton = {
-            if (!atShares && selected.isEmpty() && clip == null && error == null) {
+            if (!atShares && selected.isEmpty() && clip == null && netClip == null && error == null) {
                 FloatingActionButton(onClick = { newFolder = true }) {
                     Icon(Icons.Filled.CreateNewFolder, "New folder")
                 }
@@ -223,7 +236,14 @@ fun NetworkScreen(
         },
         bottomBar = {
             val c = clip
-            if (c != null && !atShares) {
+            val nc = netClip
+            if (nc != null && !atShares) {
+                PasteBar(
+                    text = "${FilesViewModel.plural(nc.entries.size, "item")} from ${nc.server.label} to ${if (nc.cut) "move" else "copy"}",
+                    onCancel = { net.clearClip() },
+                    onPaste = { net.pasteHere() },
+                )
+            } else if (c != null && !atShares) {
                 Surface(color = MaterialTheme.colorScheme.tertiaryContainer, tonalElevation = 3.dp) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -347,6 +367,29 @@ fun NetworkScreen(
             onDismiss = { shareByName = false },
             onConfirm = { shareByName = false; net.go(NetLocation(loc.server, it)) },
         )
+    }
+}
+
+@Composable
+fun PasteBar(text: String, onCancel: () -> Unit, onPaste: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, tonalElevation = 3.dp) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        ) {
+            Icon(Icons.Filled.ContentPaste, null)
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp),
+            )
+            TextButton(onClick = onCancel) { Text("Cancel") }
+            TextButton(onClick = onPaste) { Text("Paste here", fontWeight = FontWeight.SemiBold) }
+        }
     }
 }
 

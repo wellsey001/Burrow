@@ -7,10 +7,15 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wellsey.burrow.data.FileEntry
 import com.wellsey.burrow.data.Progress
+import android.net.Uri
+import com.wellsey.burrow.net.Loc
 import com.wellsey.burrow.net.NetServer
+import com.wellsey.burrow.net.Network
+import com.wellsey.burrow.net.RemoteClip
 import com.wellsey.burrow.net.RemoteEntry
-import com.wellsey.burrow.net.ServerStore
+import com.wellsey.burrow.net.ShareProvider
 import com.wellsey.burrow.net.SmbBrowser
+import com.wellsey.burrow.net.Source
 import com.wellsey.burrow.ui.FilesViewModel.Companion.plural
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -30,11 +35,16 @@ data class NetLocation(val server: NetServer, val share: String?, val path: Stri
 /** Saved network servers and browsing their shared folders. */
 class NetworkViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val store = ServerStore(app)
-    private val smb = SmbBrowser()
+    init {
+        Network.init(app)
+    }
 
-    private val _servers = MutableStateFlow(store.load())
-    val servers: StateFlow<List<NetServer>> = _servers.asStateFlow()
+    // One set of connections, shared with background transfers and the file picker
+    private val smb = Network.smb
+    val servers: StateFlow<List<NetServer>> = Network.servers
+
+    /** Network files copied or cut, waiting to be pasted. */
+    val clip: StateFlow<RemoteClip?> = Network.clip.asStateFlow()
 
     private val _location = MutableStateFlow<NetLocation?>(null)
     val location: StateFlow<NetLocation?> = _location.asStateFlow()
@@ -64,18 +74,12 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- saved servers
 
     fun saveServer(server: NetServer) {
-        val list = _servers.value
-        val old = list.firstOrNull { it.id == server.id }
-        if (old != null) smb.forget(old)
-        _servers.value = if (old != null) list.map { if (it.id == server.id) server else it } else list + server
-        store.save(_servers.value)
+        Network.save(getApplication(), server)
         _location.value?.let { if (it.server.id == server.id) _location.value = it.copy(server = server) }
     }
 
     fun removeServer(server: NetServer) {
-        smb.forget(server)
-        _servers.value = _servers.value.filterNot { it.id == server.id }
-        store.save(_servers.value)
+        Network.remove(getApplication(), server)
     }
 
     // ---------------------------------------------------------------- browsing
@@ -131,10 +135,19 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---------------------------------------------------------------- files
 
-    /** Copies a file to the phone so another app can open it, then hands it to [onReady]. */
-    fun openFile(entry: RemoteEntry, onReady: (File) -> Unit) {
+    /**
+     * Opens a file in another app. Video and music play straight from the server ([onStream] gets
+     * a link players can read and skip around in); anything else is copied to the phone first and
+     * handed to [onReady], which works with every app.
+     */
+    fun openFile(entry: RemoteEntry, onReady: (File) -> Unit, onStream: (Uri, String) -> Unit) {
         val loc = _location.value ?: return
         val share = loc.share ?: return
+        val mime = ShareProvider.mimeOf(entry.name)
+        if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+            onStream(ShareProvider.uriFor(loc.server, share, entry.path), mime)
+            return
+        }
         val dir = File(getApplication<Application>().cacheDir, "network")
         runOp("Opening") {
             withContext(Dispatchers.IO) {
@@ -172,16 +185,37 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
         val share = loc.share ?: run { message("Open a share first"); return }
         val title = if (move) "Moving" else "Uploading"
         runOp(title) {
-            val sent = smb.upload(loc.server, share, files.map { it.file }, loc.path) { done, total, name ->
-                _progress.value = Progress(title, done, total, name)
-            }
+            smb.transfer(
+                sources = files.map { Source.of(it.file) },
+                destDir = Loc.Share(loc.server, share, loc.path),
+                move = move,
+                onProgress = { done, total, name -> _progress.value = Progress(title, done, total, name) },
+            )
             if (move) {
-                withContext(Dispatchers.IO) { sent.forEach { it.deleteRecursively() } }
-                MediaScannerConnection.scanFile(getApplication(), sent.map { it.absolutePath }.toTypedArray(), null, null)
+                MediaScannerConnection.scanFile(getApplication(), files.map { it.file.absolutePath }.toTypedArray(), null, null)
             }
             onDone()
-            message("${if (move) "Moved" else "Uploaded"} ${plural(sent.size, "item")} to ${loc.server.label}")
+            message("${if (move) "Moved" else "Uploaded"} ${plural(files.size, "item")} to ${loc.server.label}")
         }
+    }
+
+    /** Puts network files on the network clipboard, to paste on the phone or another share. */
+    fun copy(entries: List<RemoteEntry>, cut: Boolean) {
+        val loc = _location.value ?: return
+        val share = loc.share ?: return
+        Network.clip.value = RemoteClip(loc.server, share, entries, cut)
+        message("${plural(entries.size, "item")} ready to ${if (cut) "move" else "paste"}. Open a folder and tap Paste.")
+    }
+
+    fun clearClip() {
+        Network.clip.value = null
+    }
+
+    /** Pastes the network clipboard into the folder you're in. */
+    fun pasteHere() {
+        val loc = _location.value ?: return
+        val share = loc.share ?: run { message("Open a share first"); return }
+        Network.paste(getApplication(), Loc.Share(loc.server, share, loc.path)) { reload() }
     }
 
     fun delete(entries: List<RemoteEntry>) {

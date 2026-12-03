@@ -1,0 +1,71 @@
+name: Network test
+
+# Checks Burrow's network features against a real Samba server set up like Unraid:
+#  - copying, moving, resuming after a dropped connection and random reads (on the build machine)
+#  - the file-picker provider on an Android emulator: browsing, seeking like a video player, saving
+# Runs on every branch except main (so changes are checked before release), or by hand.
+on:
+  push:
+    branches-ignore: [main]
+    paths-ignore:
+      - "**.md"
+  workflow_dispatch:
+
+jobs:
+  transfers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Samba
+        run: bash .github/samba-setup.sh
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Copy, move, resume and random-read tests
+        env:
+          SAMBA_TEST: "1"
+        run: |
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --tests "com.wellsey.burrow.net.SambaTransferTest" --no-daemon
+
+  file-picker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Samba
+        run: bash .github/samba-setup.sh
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Build app and tests
+        run: chmod +x gradlew && ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon -q
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: File-picker tests on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          script: ./gradlew connectedDebugAndroidTest --no-daemon

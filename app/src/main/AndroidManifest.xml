@@ -41,6 +41,18 @@
             android:exported="false"
             android:foregroundServiceType="dataSync" />
 
+        <!-- Puts your network servers in Android's file picker, so any app can open and save there -->
+        <provider
+            android:name=".net.ShareProvider"
+            android:authorities="com.wellsey.burrow.shares"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
+
         <!-- Shares files with other apps when you tap "Open" or "Share" -->
         <provider
             android:name="androidx.core.content.FileProvider"

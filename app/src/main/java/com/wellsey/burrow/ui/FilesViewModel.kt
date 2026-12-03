@@ -142,11 +142,13 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun copy(files: List<FileEntry>) {
+        com.wellsey.burrow.net.Network.clip.value = null
         _clip.value = Clip(files, cut = false)
         message("${plural(files.size, "item")} ready to paste. Open a folder and tap Paste.")
     }
 
     fun cut(files: List<FileEntry>) {
+        com.wellsey.burrow.net.Network.clip.value = null
         _clip.value = Clip(files, cut = true)
         message("${plural(files.size, "item")} ready to move. Open a folder and tap Paste.")
     }

@@ -221,6 +221,17 @@ private fun BurrowRoot(vm: FilesViewModel, net: NetworkViewModel) {
                         net = net,
                         onBack = { nav.popBackStack() },
                         onOpenLocalFile = { f -> if (!openFile(context, f)) openWith(context, f) },
+                        onStream = { uri, mime ->
+                            // Plays straight from the server; the player reads (and skips) as it goes
+                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                                .setDataAndType(uri, mime)
+                                .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            try {
+                                context.startActivity(intent)
+                            } catch (e: android.content.ActivityNotFoundException) {
+                                vm.message("No app on this phone can play that")
+                            }
+                        },
                     )
                 }
                 composable("search") {

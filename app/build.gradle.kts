@@ -24,6 +24,7 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -98,4 +99,7 @@ dependencies {
 
     // Network-share tests run against a real Samba server (see .github/workflows/samba-test.yml)
     testImplementation("junit:junit:4.13.2")
+    // The file-picker provider is tested on an emulator against Samba (see network-test.yml)
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 }
