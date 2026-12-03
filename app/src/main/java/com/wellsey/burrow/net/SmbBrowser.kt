@@ -2,6 +2,8 @@ package com.wellsey.burrow.net
 
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
+import com.hierynomus.msfscc.fileinformation.FileBasicInformation
+import com.hierynomus.mssmb2.SMB2CreateOptions
 import com.hierynomus.mssmb2.SMB2CreateDisposition
 import com.hierynomus.mssmb2.SMB2ShareAccess
 import com.hierynomus.mssmb2.SMBApiException
@@ -44,6 +46,9 @@ data class RemoteEntry(
     val hidden: Boolean = false,
 )
 
+/** An error whose message is already written for the user. */
+class FriendlyException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
 /** One file to transfer, worked out before copying so progress can show a total. */
 private data class Transfer(val remote: String, val local: File, val size: Long, val isDir: Boolean)
 
@@ -61,6 +66,8 @@ class SmbBrowser {
             .build()
     )
     private val sessions = HashMap<String, Session>()
+    /** Servers that took a username and password but quietly let us in as a guest instead. */
+    private val guestFallback = HashSet<String>()
     private val shares = HashMap<String, DiskShare>()
 
     // ---------------------------------------------------------------- connections
@@ -86,6 +93,9 @@ class SmbBrowser {
             runCatching { conn.close(true) }
             throw e
         }
+        // Samba (Unraid) often treats a username or password it doesn't recognise as a guest
+        // rather than refusing it. Guests can usually look but not change anything.
+        if (s.username.isNotBlank() && session.isGuest) guestFallback += s.id else guestFallback -= s.id
         sessions[s.id] = session
         return session
     }
@@ -99,6 +109,9 @@ class SmbBrowser {
         shares[key] = d
         return d
     }
+
+    /** True if [s] has a username but the server signed us in as a guest. */
+    fun signedInAsGuest(s: NetServer) = s.id in guestFallback
 
     /** Closes any open connection to [s], e.g. after its details are edited. */
     @Synchronized
@@ -120,6 +133,8 @@ class SmbBrowser {
             try {
                 block()
             } catch (e: CancellationException) {
+                throw e
+            } catch (e: FriendlyException) {
                 throw e
             } catch (e: SMBApiException) {
                 throw e // a real answer from the server (wrong password, no access…); retrying won't help
@@ -164,7 +179,90 @@ class SmbBrowser {
 
     suspend fun delete(s: NetServer, share: String, entry: RemoteEntry) = io(s) {
         val d = disk(s, share)
-        if (entry.isDir) d.rmdir(entry.path, true) else d.rm(entry.path)
+        try {
+            if (entry.isDir) removeFolder(d, entry.path) else removeFile(d, entry.path)
+        } catch (e: SMBApiException) {
+            throw FriendlyException(deleteProblem(s, share, entry, e), e)
+        }
+    }
+
+    /**
+     * Deletes one file the way Windows does: if a plain delete is refused, it opens the file
+     * asking to change its attributes as well, clears "read-only" if it's set, and deletes it.
+     */
+    private fun removeFile(d: DiskShare, path: String) {
+        try {
+            d.rm(path)
+            return
+        } catch (e: SMBApiException) {
+            if (e.status.name !in RETRYABLE_DELETE) throw e
+        }
+        forceDelete(d, path, dir = false)
+    }
+
+    private fun removeFolder(d: DiskShare, path: String) {
+        for (f in d.list(path)) {
+            val name = f.fileName
+            if (name == "." || name == "..") continue
+            val child = join(path, name)
+            if (EnumWithValue.EnumUtils.isSet(f.fileAttributes, FileAttributes.FILE_ATTRIBUTE_DIRECTORY)) {
+                removeFolder(d, child)
+            } else {
+                removeFile(d, child)
+            }
+        }
+        try {
+            d.rmdir(path, false)
+        } catch (e: SMBApiException) {
+            if (e.status.name !in RETRYABLE_DELETE) throw e
+            forceDelete(d, path, dir = true)
+        }
+    }
+
+    private fun forceDelete(d: DiskShare, path: String, dir: Boolean) {
+        d.open(
+            path,
+            EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_WRITE_ATTRIBUTES, AccessMask.SYNCHRONIZE),
+            null,
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            EnumSet.of(if (dir) SMB2CreateOptions.FILE_DIRECTORY_FILE else SMB2CreateOptions.FILE_NON_DIRECTORY_FILE),
+        ).use { e ->
+            val attrs = e.fileInformation.basicInformation.fileAttributes
+            if (EnumWithValue.EnumUtils.isSet(attrs, FileAttributes.FILE_ATTRIBUTE_READONLY)) {
+                var cleared = attrs and FileAttributes.FILE_ATTRIBUTE_READONLY.value.inv()
+                if (cleared == 0L) cleared = FileAttributes.FILE_ATTRIBUTE_NORMAL.value
+                e.setFileInformation(
+                    FileBasicInformation(
+                        FileBasicInformation.DONT_SET, FileBasicInformation.DONT_SET,
+                        FileBasicInformation.DONT_SET, FileBasicInformation.DONT_SET, cleared,
+                    ),
+                )
+            }
+            e.deleteOnClose()
+        }
+    }
+
+    /** Explains a refused delete, with what to check on the server. */
+    private fun deleteProblem(s: NetServer, share: String, entry: RemoteEntry, e: SMBApiException): String {
+        val what = "\"${entry.name}\""
+        return when (e.status.name) {
+            "STATUS_ACCESS_DENIED", "STATUS_CANNOT_DELETE" -> when {
+                signedInAsGuest(s) ->
+                    "${s.name} signed you in as a guest, which can only look, not change things. " +
+                        "That usually means it didn't accept the username or password (they're case-sensitive). " +
+                        "Edit the server in Burrow and check them."
+                s.username.isBlank() ->
+                    "You're connected to ${s.name} as a guest, which can only look. " +
+                        "Edit the server in Burrow and add your Unraid username and password."
+                else ->
+                    "${s.name} wouldn't let ${s.username} delete $what. On Unraid, check Shares → $share → " +
+                        "SMB security gives ${s.username} Read/Write. If the files were made by a Docker app, " +
+                        "Tools → New Permissions on that share fixes who owns them."
+            }
+            "STATUS_SHARING_VIOLATION" -> "$what is open in another app, so it can't be deleted yet"
+            else -> explain(e, s.host)
+        }
     }
 
     suspend fun rename(s: NetServer, share: String, entry: RemoteEntry, newName: String) = io(s) {
@@ -321,6 +419,9 @@ class SmbBrowser {
     }
 
     companion object {
+        /** Delete refusals that a second, Windows-style attempt can get past. */
+        private val RETRYABLE_DELETE = setOf("STATUS_ACCESS_DENIED", "STATUS_CANNOT_DELETE")
+
         fun join(dir: String, name: String) = if (dir.isEmpty()) name else "$dir\\$name"
         fun parent(path: String) = path.substringBeforeLast('\\', "")
 
@@ -334,6 +435,7 @@ class SmbBrowser {
             var t: Throwable? = e
             while (t != null) {
                 when (t) {
+                    is FriendlyException -> return t.message ?: "Something went wrong"
                     is SMBApiException -> return when (val status = t.status.name) {
                         "STATUS_LOGON_FAILURE" -> "Wrong username or password"
                         "STATUS_ACCESS_DENIED" -> "You don't have permission to do that"
