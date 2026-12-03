@@ -48,16 +48,17 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
-    private val _progress = MutableStateFlow<Progress?>(null)
+    // Shared with the background runner, so a job keeps going (and keeps showing) after this screen closes
+    private val lane = com.wellsey.burrow.work.Tasks.network
+    private val _progress = lane.progress
     val progress: StateFlow<Progress?> = _progress.asStateFlow()
-    private var opJob: Job? = null
     private var loadJob: Job? = null
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val _messages = lane.messages
     val messages: SharedFlow<String> = _messages
 
     private fun message(text: String) {
-        _messages.tryEmit(text)
+        lane.message(text)
     }
 
     // ---------------------------------------------------------------- saved servers
@@ -210,7 +211,7 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelOp() {
-        opJob?.cancel()
+        lane.cancel()
         _progress.value = null
         message("Cancelled")
         reload()
@@ -232,12 +233,12 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun runOp(title: String, block: suspend () -> Unit) {
-        if (opJob?.isActive == true) {
+        if (lane.busy) {
             message("Wait for the current task to finish")
             return
         }
         val host = _location.value?.server?.host ?: ""
-        opJob = viewModelScope.launch {
+        lane.launch(getApplication(), title) {
             _progress.value = Progress(title, 0, 0)
             try {
                 block()

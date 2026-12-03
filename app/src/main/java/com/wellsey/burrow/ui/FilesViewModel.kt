@@ -52,11 +52,12 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     private val _clip = MutableStateFlow<Clip?>(null)
     val clip: StateFlow<Clip?> = _clip.asStateFlow()
 
-    private val _progress = MutableStateFlow<Progress?>(null)
+    // Shared with the background runner, so a job keeps going (and keeps showing) after this screen closes
+    private val lane = com.wellsey.burrow.work.Tasks.files
+    private val _progress = lane.progress
     val progress: StateFlow<Progress?> = _progress.asStateFlow()
-    private var opJob: Job? = null
 
-    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    private val _messages = lane.messages
     val messages: SharedFlow<String> = _messages
 
     // ---------------------------------------------------------------- storage scan
@@ -137,7 +138,7 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- operations
 
     fun message(text: String) {
-        _messages.tryEmit(text)
+        lane.message(text)
     }
 
     fun copy(files: List<FileEntry>) {
@@ -226,18 +227,18 @@ class FilesViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun cancelOp() {
-        opJob?.cancel()
+        lane.cancel()
         _progress.value = null
         message("Cancelled")
         reload()
     }
 
     private fun runOp(title: String, block: suspend () -> Unit) {
-        if (opJob?.isActive == true) {
+        if (lane.busy) {
             message("Wait for the current task to finish")
             return
         }
-        opJob = viewModelScope.launch {
+        lane.launch(getApplication(), title) {
             _progress.value = Progress(title, 0, 0)
             try {
                 block()

@@ -8,6 +8,11 @@
         tools:ignore="ScopedStorage" />
     <!-- Only used to reach file servers you add yourself (Unraid, a NAS, a PC) on your own network -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Keeps copies, uploads and downloads going in the background, with a progress notification -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Lets you install APK files you tap on -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
@@ -30,6 +35,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".work.TransferService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <!-- Shares files with other apps when you tap "Open" or "Share" -->
         <provider
