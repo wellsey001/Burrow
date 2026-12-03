@@ -35,6 +35,10 @@ jobs:
           chmod +x gradlew
           ./gradlew testDebugUnitTest --tests "com.wellsey.burrow.net.SambaTransferTest" --no-daemon
 
+      - name: Show results
+        if: always()
+        run: python3 .github/test-annotations.py app/build/test-results/testDebugUnitTest
+
   file-picker:
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -69,3 +73,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: ./gradlew connectedDebugAndroidTest --no-daemon
+
+      - name: Show results
+        if: always()
+        run: python3 .github/test-annotations.py app/build/outputs/androidTest-results/connected
