@@ -41,8 +41,11 @@ Updates install over the top of the old version. To be told about new versions, 
 | **Zip** | Compress files into a zip. Tap a zip to extract it into a new folder. |
 | **Search** | By name, everywhere or just inside the current folder. Results appear as they're found. |
 | **Clean up** | **Large files** over 50 MB; **duplicates** matched by exact contents, where *Select extras* keeps the oldest copy; **old downloads** untouched for 3 months; **APK installers**; **empty folders**. |
-| **Network** | Browse shared folders on an Unraid server, NAS or PC (SMB). Servers on your Wi-Fi are found automatically; leave the username blank for public shares. Tap a file to open it, long-press to download to your phone, rename or delete, and paste copied files to upload them. Passwords are stored encrypted on your phone. |
-| **Progress** | Long copies, moves, zips and extractions show a progress bar with a cancel button. |
+| **Network** | Browse shared folders on an Unraid server, NAS or PC (SMB). Servers on your Wi-Fi are found automatically; leave the username blank for public shares. Passwords are stored encrypted on your phone. |
+| **Streaming** | Videos and music on a server play straight away in your player of choice, and you can skip around, with no copying first. |
+| **Copy anywhere** | Copy or cut files on a server and paste them into a folder on your phone, another folder, or another share. Phone files paste onto servers the same way. Moving within a share is instant, and copying within a share happens on the server itself. |
+| **File picker** | Your servers appear in Android's own "Open" and "Save" screens, so any app (a photo editor, a PDF reader, a video player) can open, play and save files on them directly. |
+| **Progress** | Long copies, moves, uploads, downloads, zips and extractions show a progress bar with a cancel button. They keep going in the background with a notification, and network transfers pick up where they stopped if the Wi-Fi drops or the server restarts (it waits up to 10 minutes). |
 
 ## Troubleshooting
 
@@ -65,7 +68,9 @@ app/src/main/java/com/wellsey/burrow/
   MainActivity.kt         permission check, tabs, navigation, zip prompt
   data/FileRepository.kt  listing, copy/move/delete, zip/unzip, search, storage scan, duplicates
   data/Thumbnails.kt      photo, video, album art and APK icon thumbnails
-  net/                    SMB network shares (smbj), server discovery, saved servers
+  net/                    SMB network shares (smbj): browsing, resumable transfers, server
+                          discovery, saved servers, and the file-picker provider (ShareProvider)
+  work/                   background transfers with a progress notification
   ui/FilesViewModel.kt    app state and actions
   ui/screens/             Home, Browse, Search, Clean up, file lists
 ```
