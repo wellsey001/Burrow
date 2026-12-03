@@ -250,8 +250,8 @@ class SmbBrowser {
             "STATUS_ACCESS_DENIED", "STATUS_CANNOT_DELETE" -> when {
                 signedInAsGuest(s) ->
                     "${s.name} signed you in as a guest, which can only look, not change things. " +
-                        "That usually means it didn't accept the username or password (they're case-sensitive). " +
-                        "Edit the server in Burrow and check them."
+                        "That happens when it doesn't recognise the username \"${s.username}\". " +
+                        "Edit the server in Burrow and use the exact name of a user from Unraid's Users page."
                 s.username.isBlank() ->
                     "You're connected to ${s.name} as a guest, which can only look. " +
                         "Edit the server in Burrow and add your Unraid username and password."
