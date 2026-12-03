@@ -15,6 +15,11 @@ jobs:
   transfers:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Run several times: dropped-connection tests are about timing, so a one-off pass isn't enough
+    strategy:
+      fail-fast: false
+      matrix:
+        attempt: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
 
