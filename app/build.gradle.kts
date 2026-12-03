@@ -95,4 +95,7 @@ dependencies {
     // Network shares (SMB 2/3): smbj for files, smbj-rpc to list a server's shares
     implementation("com.hierynomus:smbj:0.14.0")
     implementation("com.rapid7.client:dcerpc:0.12.13")
+
+    // Network-share tests run against a real Samba server (see .github/workflows/samba-test.yml)
+    testImplementation("junit:junit:4.13.2")
 }

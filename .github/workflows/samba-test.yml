@@ -1,0 +1,63 @@
+name: Samba test
+
+# Runs Burrow's network-share code against a real Samba server configured like Unraid.
+on:
+  workflow_dispatch:
+
+jobs:
+  samba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Samba (Unraid-style "Secure" share)
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba smbclient >/dev/null
+          sudo useradd -M -s /usr/sbin/nologin wellsey
+          sudo useradd -M -s /usr/sbin/nologin reader
+          (echo secret; echo secret) | sudo smbpasswd -s -a wellsey
+          (echo secret; echo secret) | sudo smbpasswd -s -a reader
+          sudo mkdir -p /srv/media
+          sudo tee /etc/samba/smb.conf >/dev/null <<'CONF'
+          [global]
+             workgroup = WORKGROUP
+             server role = standalone server
+             map to guest = Bad User
+             server min protocol = SMB2
+          [media]
+             path = /srv/media
+             browseable = yes
+             guest ok = yes
+             read only = yes
+             write list = wellsey
+             create mask = 0777
+             directory mask = 0777
+          CONF
+          sudo systemctl restart smbd
+          # Test files, owned the way Unraid's own folders are
+          echo hi | sudo tee /srv/media/plain.txt /srv/media/readonly.txt /srv/media/keep.txt >/dev/null
+          sudo mkdir -p "/srv/media/Season 1/Extras"
+          echo ep | sudo tee "/srv/media/Season 1/ep1.mkv" "/srv/media/Season 1/Extras/ro.nfo" >/dev/null
+          sudo chown -R wellsey:wellsey /srv/media
+          sudo chmod -R 777 /srv/media
+          # Mark some files read-only the Windows way (DOS attribute)
+          smbclient //127.0.0.1/media -U wellsey%secret -c 'setmode readonly.txt +r; cd "Season 1\Extras"; setmode ro.nfo +r'
+          smbclient //127.0.0.1/media -U wellsey%secret -c 'ls; cd "Season 1\Extras"; ls'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test
+        env:
+          SAMBA_TEST: "1"
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --tests "com.wellsey.burrow.net.SambaDeleteTest" --info --no-daemon 2>&1 \
+            | grep -E "SambaDeleteTest|message:|PASSED|FAILED|SKIPPED|Exception|expected|BUILD|tests completed|Assert|at com.wellsey" | head -120
