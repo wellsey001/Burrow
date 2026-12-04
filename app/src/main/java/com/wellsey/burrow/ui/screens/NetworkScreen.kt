@@ -98,7 +98,7 @@ fun NetworkScreen(
     net: NetworkViewModel,
     onBack: () -> Unit,
     onOpenLocalFile: (File) -> Unit,
-    onStream: (Uri, String) -> Unit,
+    onStream: (Uri, String, String) -> Unit,
 ) {
     val location by net.location.collectAsStateWithLifecycle()
     val loc = location ?: run { LaunchedEffect(Unit) { onBack() }; return }

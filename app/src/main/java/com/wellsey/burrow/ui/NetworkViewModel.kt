@@ -140,12 +140,12 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
      * a link players can read and skip around in); anything else is copied to the phone first and
      * handed to [onReady], which works with every app.
      */
-    fun openFile(entry: RemoteEntry, onReady: (File) -> Unit, onStream: (Uri, String) -> Unit) {
+    fun openFile(entry: RemoteEntry, onReady: (File) -> Unit, onStream: (Uri, String, String) -> Unit) {
         val loc = _location.value ?: return
         val share = loc.share ?: return
         val mime = ShareProvider.mimeOf(entry.name)
         if (mime.startsWith("video/") || mime.startsWith("audio/")) {
-            onStream(ShareProvider.uriFor(loc.server, share, entry.path), mime)
+            onStream(ShareProvider.uriFor(loc.server, share, entry.path), mime, entry.name)
             return
         }
         val dir = File(getApplication<Application>().cacheDir, "network")

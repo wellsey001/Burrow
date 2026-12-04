@@ -36,6 +36,13 @@
             </intent-filter>
         </activity>
 
+        <!-- Plays videos and music from network servers -->
+        <activity
+            android:name=".ui.player.PlayerActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:supportsPictureInPicture="false" />
+
         <service
             android:name=".work.TransferService"
             android:exported="false"

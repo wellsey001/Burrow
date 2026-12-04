@@ -97,6 +97,10 @@ dependencies {
     implementation("com.hierynomus:smbj:0.14.0")
     implementation("com.rapid7.client:dcerpc:0.12.13")
 
+    // Burrow's own player for videos and music on servers
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
+    implementation("androidx.media3:media3-ui:1.5.1")
+
     // Network-share tests run against a real Samba server (see .github/workflows/samba-test.yml)
     testImplementation("junit:junit:4.13.2")
     // The file-picker provider is tested on an emulator against Samba (see network-test.yml)
