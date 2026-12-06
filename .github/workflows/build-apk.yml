@@ -29,6 +29,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      # Kotlin compile errors show up as annotations on the run
+      - run: echo "::add-matcher::.github/kotlin-matcher.json"
+
       - name: Restore signing key
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
