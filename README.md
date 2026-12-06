@@ -42,6 +42,8 @@ Updates install over the top of the old version. To be told about new versions, 
 | **Search** | By name, everywhere or just inside the current folder. Results appear as they're found. |
 | **Clean up** | **Large files** over 50 MB; **duplicates** matched by exact contents, where *Select extras* keeps the oldest copy; **old downloads** untouched for 3 months; **APK installers**; **empty folders**. |
 | **Network** | Browse shared folders on an Unraid server, NAS or PC (SMB). Servers on your Wi-Fi are found automatically; leave the username blank for public shares. Passwords are stored encrypted on your phone. |
+| **On your servers** | Photos, videos and songs show thumbnails (made once, then kept on your phone). Pin any server folder to Home from its ⋮ menu; long-press a pin to remove it. Each share shows how much space is free, and copies that won't fit are stopped before they start. |
+| **Save to Burrow** | Share files or text from any app and pick "Save to Burrow" to save them to a phone folder or a server folder. "Save to last place" makes repeat saves one tap. Saving to a server carries on in the background. |
 | **Streaming** | Videos and music on a server play straight away in your player of choice, and you can skip around, with no copying first. |
 | **Copy anywhere** | Copy or cut files on a server and paste them into a folder on your phone, another folder, or another share. Phone files paste onto servers the same way. Moving within a share is instant, and copying within a share happens on the server itself. |
 | **File picker** | Your servers appear in Android's own "Open" and "Save" screens, so any app (a photo editor, a PDF reader, a video player) can open, play and save files on them directly. |
