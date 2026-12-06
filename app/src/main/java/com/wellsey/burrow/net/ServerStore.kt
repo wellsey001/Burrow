@@ -26,6 +26,11 @@ data class NetServer(
     val label: String get() = name.ifBlank { host }
 }
 
+/** A folder on a server pinned to Home. [path] "" is the top of the share. */
+data class NetPin(val serverId: String, val share: String, val path: String, val label: String) {
+    val key: String get() = "$serverId/$share/$path"
+}
+
 /** Saved servers. Passwords are encrypted with a key that never leaves this phone. */
 class ServerStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("network", Context.MODE_PRIVATE)
@@ -44,6 +49,20 @@ class ServerStore(context: Context) {
             )
         }
     }.getOrDefault(emptyList())
+
+    fun loadPins(): List<NetPin> = runCatching {
+        val arr = JSONArray(prefs.getString("pins", "[]"))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            NetPin(o.getString("server"), o.getString("share"), o.optString("path"), o.optString("label"))
+        }
+    }.getOrDefault(emptyList())
+
+    fun savePins(pins: List<NetPin>) {
+        val arr = JSONArray()
+        pins.forEach { arr.put(JSONObject().put("server", it.serverId).put("share", it.share).put("path", it.path).put("label", it.label)) }
+        prefs.edit().putString("pins", arr.toString()).apply()
+    }
 
     fun save(servers: List<NetServer>) {
         val arr = JSONArray()

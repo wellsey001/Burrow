@@ -16,6 +16,7 @@ import com.wellsey.burrow.net.RemoteEntry
 import com.wellsey.burrow.net.ShareProvider
 import com.wellsey.burrow.net.SmbBrowser
 import com.wellsey.burrow.net.Source
+import com.wellsey.burrow.net.Space
 import com.wellsey.burrow.ui.FilesViewModel.Companion.plural
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +68,8 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
     private val _messages = lane.messages
     val messages: SharedFlow<String> = _messages
 
+    fun say(text: String) = message(text)
+
     private fun message(text: String) {
         lane.message(text)
     }
@@ -85,7 +88,10 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
     // ---------------------------------------------------------------- browsing
 
     fun openServer(server: NetServer) {
-        if (_location.value?.server?.id != server.id) _entries.value = emptyList()
+        if (_location.value?.server?.id != server.id) {
+            _entries.value = emptyList()
+            _spaces.value = emptyMap()
+        }
         go(NetLocation(server, null))
     }
 
@@ -130,6 +136,19 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
             } finally {
                 _loading.value = false
             }
+            loadSpace(loc)
+        }
+    }
+
+    private val _spaces = MutableStateFlow<Map<String, Space>>(emptyMap())
+    /** Free and total space per share name, on the server you're looking at. */
+    val spaces: StateFlow<Map<String, Space>> = _spaces.asStateFlow()
+
+    private suspend fun loadSpace(loc: NetLocation) {
+        val shares = if (loc.share == null) _entries.value.map { it.name } else listOf(loc.share)
+        for (sh in shares) {
+            val sp = runCatching { smb.space(loc.server, sh) }.getOrNull() ?: continue
+            _spaces.value = _spaces.value + (sh to sp)
         }
     }
 

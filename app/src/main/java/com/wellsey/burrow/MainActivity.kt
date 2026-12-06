@@ -194,6 +194,13 @@ private fun BurrowRoot(vm: FilesViewModel, net: NetworkViewModel) {
                                 net.openServer(server)
                                 nav.navigate("network")
                             },
+                            onOpenPin = { pin ->
+                                val server = net.servers.value.firstOrNull { it.id == pin.serverId }
+                                if (server != null) {
+                                    net.go(com.wellsey.burrow.ui.NetLocation(server, pin.share, pin.path))
+                                    nav.navigate("network")
+                                }
+                            },
                         )
                         Tab.Browse -> BrowserScreen(
                             vm = vm,

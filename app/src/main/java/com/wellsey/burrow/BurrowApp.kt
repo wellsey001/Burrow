@@ -7,6 +7,8 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import com.wellsey.burrow.data.FileThumbFetcher
 import com.wellsey.burrow.data.FileThumbKeyer
+import com.wellsey.burrow.net.RemoteThumbFetcher
+import com.wellsey.burrow.net.RemoteThumbKeyer
 
 class BurrowApp : Application(), ImageLoaderFactory {
     companion object {
@@ -17,6 +19,7 @@ class BurrowApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        Thread { RemoteThumbFetcher.trim(this) }.start()
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(a: Activity) { started++ }
             override fun onActivityStopped(a: Activity) { started = (started - 1).coerceAtLeast(0) }
@@ -33,6 +36,8 @@ class BurrowApp : Application(), ImageLoaderFactory {
             .components {
                 add(FileThumbFetcher.Factory())
                 add(FileThumbKeyer())
+                add(RemoteThumbFetcher.Factory())
+                add(RemoteThumbKeyer())
             }
             .crossfade(120)
             .build()

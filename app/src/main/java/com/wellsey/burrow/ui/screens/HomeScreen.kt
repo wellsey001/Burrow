@@ -12,7 +12,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.FolderShared
+import androidx.compose.ui.platform.LocalContext
+import com.wellsey.burrow.net.NetPin
 import com.wellsey.burrow.net.NetServer
+import com.wellsey.burrow.net.Network
 import com.wellsey.burrow.ui.NetworkViewModel
 import com.wellsey.burrow.ui.components.ServerDialog
 import androidx.compose.foundation.layout.Arrangement
@@ -83,7 +88,11 @@ fun HomeScreen(
     onSearch: () -> Unit,
     net: NetworkViewModel,
     onOpenServer: (NetServer) -> Unit,
+    onOpenPin: (NetPin) -> Unit,
 ) {
+    val pins by Network.pins.collectAsStateWithLifecycle()
+    var unpinning by remember { mutableStateOf<NetPin?>(null) }
+    val context = LocalContext.current
     val volumes by vm.volumes.collectAsStateWithLifecycle()
     val servers by net.servers.collectAsStateWithLifecycle()
     var addingServer by remember { mutableStateOf(false) }
@@ -134,6 +143,24 @@ fun HomeScreen(
                     onEdit = { editingServer = server },
                     onRemove = { removingServer = server },
                 )
+            }
+            if (pins.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) {
+                        items(pins, key = { it.key }) { pin ->
+                            PinChip(
+                                pin = pin,
+                                serverName = servers.firstOrNull { it.id == pin.serverId }?.label ?: "",
+                                onClick = { onOpenPin(pin) },
+                                onLongClick = { unpinning = pin },
+                            )
+                        }
+                    }
+                }
             }
             item {
                 OutlinedButton(
@@ -259,6 +286,18 @@ fun HomeScreen(
         }
     }
 
+    unpinning?.let { pin ->
+        AlertDialog(
+            onDismissRequest = { unpinning = null },
+            title = { Text("Unpin \"${pin.label}\"?") },
+            text = { Text("It comes off Home. Nothing on the server changes.") },
+            confirmButton = {
+                TextButton(onClick = { unpinning = null; Network.unpin(context, pin.key) }) { Text("Unpin") }
+            },
+            dismissButton = { TextButton(onClick = { unpinning = null }) { Text("Cancel") } },
+        )
+    }
+
     if (addingServer) {
         ServerDialog(
             initial = null,
@@ -283,6 +322,31 @@ fun HomeScreen(
             },
             dismissButton = { TextButton(onClick = { removingServer = null }) { Text("Cancel") } },
         )
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun PinChip(pin: NetPin, serverName: String, onClick: () -> Unit, onLongClick: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Icon(Icons.Filled.FolderShared, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(pin.label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                if (serverName.isNotEmpty()) {
+                    Text(serverName, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                }
+            }
+        }
     }
 }
 

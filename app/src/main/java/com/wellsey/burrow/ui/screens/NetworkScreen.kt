@@ -71,7 +71,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wellsey.burrow.data.FileEntry
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.ui.platform.LocalContext
+import com.wellsey.burrow.net.NetPin
+import com.wellsey.burrow.net.Network
 import com.wellsey.burrow.net.RemoteEntry
+import com.wellsey.burrow.net.RemoteThumb
+import com.wellsey.burrow.net.Space
+import com.wellsey.burrow.net.sizeText
+import androidx.compose.material3.LinearProgressIndicator
 import com.wellsey.burrow.net.SmbBrowser
 import com.wellsey.burrow.ui.FilesViewModel
 import com.wellsey.burrow.ui.NetLocation
@@ -108,8 +116,15 @@ fun NetworkScreen(
     val prefs by vm.prefs.collectAsStateWithLifecycle()
     val clip by vm.clip.collectAsStateWithLifecycle()
     val netClip by net.clip.collectAsStateWithLifecycle()
+    val pins by Network.pins.collectAsStateWithLifecycle()
+    val spaces by net.spaces.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     val byPath = remember(raw) { raw.associateBy { it.path } }
+    // Photos, videos and songs on the server get thumbnails, made once and kept on the phone
+    val thumbOf: (FileEntry) -> Any? = { e ->
+        loc.share?.let { sh -> RemoteThumb(loc.server.id, sh, e.path, e.lastModified, e.size) }
+    }
     val entries = remember(raw, prefs) {
         vm.repo.sort(raw.filter { prefs.showHidden || !it.hidden }.map { it.asFileEntry() }, prefs)
     }
@@ -210,6 +225,24 @@ fun NetworkScreen(
                         }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            loc.share?.let { sh ->
+                                val key = NetPin(loc.server.id, sh, loc.path, "").key
+                                val pinned = pins.any { it.key == key }
+                                DropdownMenuItem(
+                                    text = { Text(if (pinned) "Unpin from Home" else "Pin to Home") },
+                                    leadingIcon = { Icon(Icons.Filled.PushPin, null) },
+                                    onClick = {
+                                        menu = false
+                                        if (pinned) {
+                                            Network.unpin(context, key)
+                                        } else {
+                                            val label = if (loc.path.isEmpty()) sh else loc.path.substringAfterLast('\\')
+                                            Network.pin(context, NetPin(loc.server.id, sh, loc.path, label))
+                                            net.say("Pinned \"$label\" to Home")
+                                        }
+                                    },
+                                )
+                            }
                             DropdownMenuItem(
                                 text = { Text("Edit server") },
                                 onClick = { menu = false; editing = true },
@@ -270,6 +303,14 @@ fun NetworkScreen(
     ) { padding ->
         Column(Modifier.padding(padding)) {
             NetBreadcrumbs(loc, onGo = { net.go(it) })
+            loc.share?.let { sh -> spaces[sh] }?.takeIf { it.total > 0 }?.let { sp ->
+                Text(
+                    "${sizeText(sp.free)} free on ${loc.share}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (sp.free < sp.total / 10) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            }
             Box(Modifier.fillMaxSize()) {
                 val err = error
                 when {
@@ -288,7 +329,7 @@ fun NetworkScreen(
                         modifier = Modifier.align(Alignment.Center),
                     )
                     atShares -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                        items(entries, key = { it.path }) { e -> ShareRow(e.name, onClick = { click(e) }) }
+                        items(entries, key = { it.path }) { e -> ShareRow(e.name, spaces[e.name], onClick = { click(e) }) }
                     }
                     prefs.grid -> LazyVerticalGrid(
                         columns = GridCells.Adaptive(96.dp),
@@ -301,7 +342,7 @@ fun NetworkScreen(
                                 selectionMode = selected.isNotEmpty(),
                                 onClick = { click(e) },
                                 onLongClick = { toggle(e) },
-                                thumbnails = false,
+                                thumbModel = thumbOf(e),
                             )
                         }
                     }
@@ -316,7 +357,7 @@ fun NetworkScreen(
                                     selectionMode = selected.isNotEmpty(),
                                     onClick = { click(e) },
                                     onLongClick = { toggle(e) },
-                                    thumbnails = false,
+                                    thumbModel = thumbOf(e),
                                 )
                             }
                         }
@@ -394,7 +435,7 @@ fun PasteBar(text: String, onCancel: () -> Unit, onPaste: () -> Unit) {
 }
 
 @Composable
-private fun ShareRow(name: String, onClick: () -> Unit) {
+private fun ShareRow(name: String, space: Space?, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -404,7 +445,24 @@ private fun ShareRow(name: String, onClick: () -> Unit) {
     ) {
         Icon(Icons.Filled.FolderShared, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
         Spacer(Modifier.width(16.dp))
-        Text(name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge)
+            if (space != null && space.total > 0) {
+                Text(
+                    "${sizeText(space.free)} free of ${sizeText(space.total)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                LinearProgressIndicator(
+                    progress = { (1f - space.free.toFloat() / space.total).coerceIn(0f, 1f) },
+                    color = if (space.free < space.total / 10) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .padding(top = 6.dp, end = 16.dp)
+                        .fillMaxWidth()
+                        .height(4.dp),
+                )
+            }
+        }
         Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

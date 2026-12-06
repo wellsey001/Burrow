@@ -69,6 +69,18 @@ sealed interface Loc {
     }
 }
 
+/** Space on a share, in bytes. */
+data class Space(val free: Long, val total: Long)
+
+/** "1.2 GB" etc. Kept here (not in util) so this file runs in plain JVM tests. */
+fun sizeText(bytes: Long): String {
+    val units = listOf("B", "KB", "MB", "GB", "TB", "PB")
+    var v = bytes.toDouble()
+    var i = 0
+    while (v >= 1000 && i < units.lastIndex) { v /= 1024; i++ }
+    return if (i == 0) "$bytes B" else String.format(java.util.Locale.UK, if (v < 10) "%.1f %s" else "%.0f %s", v, units[i])
+}
+
 /** Something to copy or move. */
 data class Source(val loc: Loc, val isDir: Boolean, val size: Long) {
     companion object {
@@ -352,6 +364,12 @@ class SmbBrowser {
         disk(s, share).openFile(path, access, null, SMB2ShareAccess.ALL, disposition, null)
     }
 
+    /** Free and total space on a share (on Unraid: the disks or pool the share lives on). */
+    suspend fun space(s: NetServer, share: String): Space = io(s) {
+        val info = disk(s, share).shareInformation
+        Space(free = info.callerFreeSpace, total = info.totalSpace)
+    }
+
     // ---------------------------------------------------------------- transfers
 
     /**
@@ -387,6 +405,7 @@ class SmbBrowser {
             retrying(listOf(src.loc), patience, onProgress) { plan(src.loc, src.isDir, src.size, target, steps) }
         }
         val total = steps.sumOf { it.size }
+        checkRoom(destDir, total)
         var done = 0L
         for (step in steps) {
             coroutineContext.ensureActive()
@@ -502,6 +521,19 @@ class SmbBrowser {
             // Don't leave half a file behind
             if (created) withContext(NonCancellable) { runCatching { deleteLoc(step.dst, false) } }
             throw e
+        }
+    }
+
+    /** Stops before starting if the files clearly won't fit, rather than failing part-way. */
+    private suspend fun checkRoom(dest: Loc, needed: Long) {
+        if (needed <= 0) return
+        val free = when (dest) {
+            is Loc.Phone -> runCatching { (generateSequence(dest.file) { it.parentFile }.firstOrNull { it.exists() } ?: dest.file).usableSpace }.getOrNull()
+            is Loc.Share -> runCatching { space(dest.server, dest.share).free }.getOrNull()
+        } ?: return
+        if (free in 1 until needed) {
+            val where = if (dest is Loc.Share) "${dest.server.label} › ${dest.share}" else "this phone"
+            throw FriendlyException("Not enough space on $where: needs ${sizeText(needed)}, only ${sizeText(free)} free")
         }
     }
 

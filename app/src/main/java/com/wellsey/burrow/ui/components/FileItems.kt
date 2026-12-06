@@ -48,6 +48,8 @@ fun FileIcon(
     modifier: Modifier = Modifier,
     corner: Dp = 10.dp,
     thumbnails: Boolean = true,
+    /** What to load the thumbnail from, for files that aren't on the phone (e.g. a server). */
+    thumbModel: Any? = null,
 ) {
     val style = typeStyle(entry)
     Box(
@@ -60,7 +62,7 @@ fun FileIcon(
         Icon(style.icon, null, tint = style.tint, modifier = Modifier.size(size * 0.55f))
         if (thumbnails && hasThumbnail(entry)) {
             AsyncImage(
-                model = FileThumb(entry.path, entry.lastModified),
+                model = thumbModel ?: FileThumb(entry.path, entry.lastModified),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -91,6 +93,7 @@ fun FileRow(
     onLongClick: () -> Unit,
     showPath: Boolean = false,
     thumbnails: Boolean = true,
+    thumbModel: Any? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +104,7 @@ fun FileRow(
             .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
         Box {
-            FileIcon(entry, 44.dp, thumbnails = thumbnails)
+            FileIcon(entry, 44.dp, thumbnails = thumbnails, thumbModel = thumbModel)
             if (selectionMode) SelectMark(selected, Modifier.align(Alignment.BottomEnd))
         }
         Spacer(Modifier.width(14.dp))
@@ -132,6 +135,7 @@ fun FileCell(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     thumbnails: Boolean = true,
+    thumbModel: Any? = null,
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -143,7 +147,7 @@ fun FileCell(
             .padding(6.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
-            FileIcon(entry, size = 400.dp, modifier = Modifier.fillMaxSize(), corner = 14.dp, thumbnails = thumbnails)
+            FileIcon(entry, size = 400.dp, modifier = Modifier.fillMaxSize(), corner = 14.dp, thumbnails = thumbnails, thumbModel = thumbModel)
             if (selectionMode) SelectMark(selected, Modifier.align(Alignment.TopStart).padding(6.dp))
         }
         Text(

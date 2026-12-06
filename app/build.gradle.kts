@@ -106,4 +106,6 @@ dependencies {
     // The file-picker provider is tested on an emulator against Samba (see network-test.yml)
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation(composeBom)
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
 }

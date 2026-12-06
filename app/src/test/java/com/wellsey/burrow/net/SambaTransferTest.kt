@@ -229,4 +229,31 @@ class SambaTransferTest {
             }
         }
     }
+
+    @Test
+    fun reportsFreeSpace() {
+        enabled()
+        val sp = runBlocking { SmbBrowser().space(server, "media") }
+        assertTrue("total ${sp.total}", sp.total > 0)
+        assertTrue("free ${sp.free}", sp.free in 1..sp.total)
+    }
+
+    /** "tiny" is an 8 MB share: copying the 48 MB file there must stop before it starts. */
+    @Test
+    fun refusesWhenItWontFit() {
+        enabled()
+        val smb = SmbBrowser()
+        try {
+            runBlocking {
+                smb.transfer(
+                    listOf(Source.of(server, "media", entry(smb, "media", "big.bin"))),
+                    Loc.Share(server, "tiny", ""), move = false, onProgress = { _, _, _ -> },
+                )
+            }
+            throw AssertionError("should have refused")
+        } catch (e: FriendlyException) {
+            assertTrue(e.message!!, e.message!!.startsWith("Not enough space on Tower › tiny"))
+        }
+        assertFalse("nothing should have been copied", runBlocking { smb.exists(server, "tiny", "big.bin") })
+    }
 }

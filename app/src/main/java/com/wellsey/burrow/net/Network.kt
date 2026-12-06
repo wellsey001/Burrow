@@ -24,13 +24,39 @@ object Network {
     private val _servers = MutableStateFlow<List<NetServer>>(emptyList())
     val servers: StateFlow<List<NetServer>> = _servers.asStateFlow()
 
+    private val _pins = MutableStateFlow<List<NetPin>>(emptyList())
+    /** Server folders pinned to Home. */
+    val pins: StateFlow<List<NetPin>> = _pins.asStateFlow()
+
+    fun pin(context: Context, pin: NetPin) {
+        init(context)
+        if (_pins.value.any { it.key == pin.key }) return
+        _pins.value = _pins.value + pin
+        store?.savePins(_pins.value)
+    }
+
+    fun unpin(context: Context, key: String) {
+        init(context)
+        _pins.value = _pins.value.filterNot { it.key == key }
+        store?.savePins(_pins.value)
+    }
+
+    fun renamePin(context: Context, key: String, label: String) {
+        init(context)
+        _pins.value = _pins.value.map { if (it.key == key) it.copy(label = label) else it }
+        store?.savePins(_pins.value)
+    }
+
     /** Network files waiting to be pasted. Burrow's ordinary clipboard holds phone files. */
     val clip = MutableStateFlow<RemoteClip?>(null)
 
     @Synchronized
     fun init(context: Context) {
         if (store != null) return
-        store = ServerStore(context.applicationContext).also { _servers.value = it.load() }
+        store = ServerStore(context.applicationContext).also {
+            _servers.value = it.load()
+            _pins.value = it.loadPins()
+        }
     }
 
     fun server(context: Context, id: String): NetServer? {
@@ -52,6 +78,8 @@ object Network {
         smb.forget(server)
         _servers.value = _servers.value.filterNot { it.id == server.id }
         store?.save(_servers.value)
+        _pins.value = _pins.value.filterNot { it.serverId == server.id }
+        store?.savePins(_pins.value)
         if (clip.value?.server?.id == server.id) clip.value = null
         rootsChanged(context)
     }

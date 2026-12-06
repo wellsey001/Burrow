@@ -22,9 +22,15 @@ ffmpeg -loglevel error -y -f lavfi -i testsrc=duration=15:size=320x240:rate=25 -
   -c:v libx264 -profile:v baseline -pix_fmt yuv420p -c:a aac -shortest /tmp/clip.mp4
 ffmpeg -loglevel error -y -i /tmp/clip.mp4 -c copy /tmp/clip.mkv
 ffmpeg -loglevel error -y -f lavfi -i sine=frequency=440:duration=15 -c:a libmp3lame /tmp/song.mp3
-sudo cp /tmp/clip.mp4 /tmp/clip.mkv /tmp/song.mp3 /srv/media/
-sudo chown -R wellsey:wellsey /srv/media /srv/backup
-sudo chmod -R 777 /srv/media /srv/backup
+# A big photo, and a song with cover art, for thumbnails
+ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=3000x2000 -frames:v 1 -q:v 3 /tmp/photo.jpg
+ffmpeg -loglevel error -y -i /tmp/song.mp3 -i /tmp/photo.jpg -map 0 -map 1 -c copy -id3v2_version 3 \
+  -metadata:s:v title="Album cover" -metadata:s:v comment="Cover (front)" /tmp/song-with-cover.mp3
+sudo cp /tmp/clip.mp4 /tmp/clip.mkv /tmp/song.mp3 /tmp/photo.jpg /tmp/song-with-cover.mp3 /srv/media/
+# An 8 MB share, to check copies that won't fit are refused up front
+sudo mkdir -p /srv/tiny && sudo mount -t tmpfs -o size=8m tmpfs /srv/tiny
+sudo chown -R wellsey:wellsey /srv/media /srv/backup /srv/tiny
+sudo chmod -R 777 /srv/media /srv/backup /srv/tiny
 sudo tee /etc/samba/smb.conf >/dev/null <<'CONF'
 [global]
    workgroup = WORKGROUP
@@ -45,6 +51,11 @@ sudo tee /etc/samba/smb.conf >/dev/null <<'CONF'
    valid users = wellsey
    create mask = 0777
    directory mask = 0777
+[tiny]
+   path = /srv/tiny
+   browseable = yes
+   read only = no
+   valid users = wellsey
 CONF
 sudo systemctl restart smbd
 ls -la /srv/media
