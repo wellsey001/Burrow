@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +46,8 @@ fun NameDialog(
     selectBaseName: Boolean = false,
 ) {
     val end = if (selectBaseName && initial.contains('.')) initial.lastIndexOf('.') else initial.length
-    var value by remember { mutableStateOf(TextFieldValue(initial, TextRange(0, end))) }
+    // Saveable, so what you've typed survives the screen being rebuilt (rotation, keyboard)
+    var value by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initial, TextRange(0, end))) }
     val focus = remember { FocusRequester() }
     val valid = validFileName(value.text.trim())
     LaunchedEffect(Unit) { focus.requestFocus() }

@@ -63,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -130,11 +131,11 @@ fun NetworkScreen(
     }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var menu by remember { mutableStateOf(false) }
-    var newFolder by remember { mutableStateOf(false) }
+    var newFolder by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<RemoteEntry?>(null) }
     var deleting by remember { mutableStateOf<List<RemoteEntry>?>(null) }
-    var editing by remember { mutableStateOf(false) }
-    var shareByName by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var shareByName by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(loc.share, loc.path) { selected = emptySet() }
 
