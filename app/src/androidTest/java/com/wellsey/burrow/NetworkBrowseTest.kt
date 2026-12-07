@@ -46,6 +46,8 @@ class NetworkBrowseTest {
     fun setUp() {
         Network.save(ctx, server)
         inst.uiAutomation.executeShellCommand("appops set ${ctx.packageName} MANAGE_EXTERNAL_STORAGE allow").close()
+        // Otherwise Android's "Allow notifications?" pop-up covers Burrow on first launch
+        inst.uiAutomation.grantRuntimePermission(ctx.packageName, android.Manifest.permission.POST_NOTIFICATIONS)
     }
 
     /** Every piece of text on screen, for failure messages. */
