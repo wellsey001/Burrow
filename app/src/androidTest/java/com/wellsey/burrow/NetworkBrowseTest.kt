@@ -13,10 +13,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wellsey.burrow.net.Loc
@@ -134,16 +133,16 @@ class NetworkBrowseTest {
             waitFor("folder is empty after deleting everything", 30_000) { shows("This folder is empty") }
 
             // Back to media: must list media's own files, not the deleted ones
-            Espresso.pressBack()
+            compose.onNodeWithContentDescription("Back").performClick()
             waitFor("back goes up to media", 20_000) { shows("big.bin") && shows(folder) }
             assertTrue("media should list its files", shows("big.bin"))
 
             // Into the (now empty) folder again and back out, then up to the shares
             compose.onNodeWithText(folder).performClick()
             waitFor("reopening the emptied folder") { shows("This folder is empty") }
-            Espresso.pressBack()
+            compose.onNodeWithContentDescription("Back").performClick()
             waitFor("back to media again") { shows("big.bin") }
-            Espresso.pressBack()
+            compose.onNodeWithContentDescription("Back").performClick()
             waitFor("back to the list of shares") { shows("backup") && !shows("big.bin") }
         }
     }
@@ -158,7 +157,7 @@ class NetworkBrowseTest {
             compose.onNodeWithContentDescription("New folder").performClick()
             waitFor("new folder dialog") { shows("Create") }
             val field = compose.onNode(androidx.compose.ui.test.hasSetTextAction())
-            field.performTextInput("Made in test")
+            field.performTextReplacement("Made in test")
             waitFor("name typed") { shows("Made in test") }
             compose.onNodeWithText("Create").performClick()
             waitFor("opens the new folder", 20_000) { shows("This folder is empty") }
