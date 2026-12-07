@@ -1,0 +1,146 @@
+package com.wellsey.burrow
+
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.wellsey.burrow.net.Loc
+import com.wellsey.burrow.net.NetServer
+import com.wellsey.burrow.net.Network
+import com.wellsey.burrow.net.Source
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Drives Burrow's own network screens on an emulator, against Samba on the host (10.0.2.2):
+ * open a folder of photos and videos, delete everything in it, then go back up.
+ */
+@RunWith(AndroidJUnit4::class)
+class NetworkBrowseTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val inst = InstrumentationRegistry.getInstrumentation()
+    private val ctx = inst.targetContext
+    private val server = NetServer(id = "test-tower", name = "Tower", host = "10.0.2.2", username = "wellsey", password = "secret")
+
+    @Before
+    fun setUp() {
+        Network.save(ctx, server)
+        inst.uiAutomation.executeShellCommand("appops set ${ctx.packageName} MANAGE_EXTERNAL_STORAGE allow").close()
+    }
+
+    /** Every piece of text on screen, for failure messages. */
+    private fun screen(): String =
+        compose.onAllNodes(androidx.compose.ui.test.SemanticsMatcher("anything") { true }, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .mapNotNull { it.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") }
+            .filter { it.isNotBlank() }
+            .distinct()
+            .joinToString(" | ")
+            .take(600)
+
+    private fun waitFor(step: String, timeout: Long = 20_000, check: () -> Boolean) {
+        try {
+            compose.waitUntil(timeout) { runCatching(check).getOrDefault(false) }
+        } catch (e: Throwable) {
+            throw AssertionError("$step — on screen: ${screen()}")
+        }
+    }
+
+    private fun shows(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+
+    private fun makeFolder(name: String) = runBlocking {
+        val smb = Network.smb
+        smb.mkdir(server, "media", name)
+        smb.mkdir(server, "media", "$name\\Inner")
+        smb.createFile(server, "media", "$name\\Inner\\note.txt")
+        // Real photos and videos, so thumbnails are loading when we delete
+        for (f in listOf("photo.jpg", "clip.mp4", "song-with-cover.mp3")) {
+            smb.transfer(
+                listOf(Source.of(server, "media", smb.stat(server, "media", f)!!)),
+                Loc.Share(server, "media", name), move = false, onProgress = { _, _, _ -> },
+            )
+        }
+    }
+
+    private fun openFolder(folder: String) {
+        waitFor("Home shows the server") { shows("Tower") }
+        val lists = compose.onAllNodes(hasScrollAction())
+        for (i in 0 until lists.fetchSemanticsNodes().size) {
+            if (runCatching { lists[i].performScrollToNode(hasText("Tower")) }.isSuccess) break
+        }
+        compose.onAllNodesWithText("Tower").onFirst().performClick()
+        waitFor("server shows its shares") { shows("media") }
+        compose.onNodeWithText("media").performClick()
+        waitFor("media lists $folder") { shows(folder) }
+        compose.onNodeWithText(folder).performClick()
+        waitFor("$folder lists its files") { shows("clip.mp4") && shows("Inner") }
+    }
+
+    @Test
+    fun deletingEverythingThenGoingBack() {
+        val folder = "DelTest-${System.currentTimeMillis() % 100000}"
+        makeFolder(folder)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openFolder(folder)
+            Thread.sleep(2_000) // let thumbnails start loading
+            compose.onNodeWithText("clip.mp4").performTouchInput { longClick() }
+            waitFor("long-press selects") { shows("1 selected") }
+            compose.onNodeWithContentDescription("More").performClick()
+            compose.onNodeWithText("Select all").performClick()
+            waitFor("select all") { shows("4 selected") }
+            compose.onNodeWithContentDescription("Delete").performClick()
+            waitFor("delete asks first") { shows("Cancel") }
+            compose.onNode(hasText("Delete")).performClick()
+            waitFor("folder is empty after deleting everything", 30_000) { shows("This folder is empty") }
+
+            // Back to media: must list media's own files, not the deleted ones
+            Espresso.pressBack()
+            waitFor("back goes up to media", 20_000) { shows("big.bin") && shows(folder) }
+            assertTrue("media should list its files", shows("big.bin"))
+
+            // Into the (now empty) folder again and back out, then up to the shares
+            compose.onNodeWithText(folder).performClick()
+            waitFor("reopening the emptied folder") { shows("This folder is empty") }
+            Espresso.pressBack()
+            waitFor("back to media again") { shows("big.bin") }
+            Espresso.pressBack()
+            waitFor("back to the list of shares") { shows("backup") && !shows("big.bin") }
+        }
+    }
+
+    @Test
+    fun newFolderFromTheMenu() {
+        val folder = "NewTest-${System.currentTimeMillis() % 100000}"
+        makeFolder(folder)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            openFolder(folder)
+            compose.onAllNodes(hasContentDescription("More")).onFirst().performClick()
+            compose.onNodeWithText("New folder").performClick()
+            waitFor("new folder dialog") { shows("Create") }
+            compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextInput("Made in test")
+            compose.onNodeWithText("Create").performClick()
+            waitFor("opens the new folder", 20_000) { shows("This folder is empty") }
+            assertTrue(runBlocking { Network.smb.exists(server, "media", "$folder\\Made in test") })
+        }
+    }
+}

@@ -225,6 +225,13 @@ fun NetworkScreen(
                         }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            if (loc.share != null) {
+                                DropdownMenuItem(
+                                    text = { Text("New folder") },
+                                    leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
+                                    onClick = { menu = false; newFolder = true },
+                                )
+                            }
                             loc.share?.let { sh ->
                                 val key = NetPin(loc.server.id, sh, loc.path, "").key
                                 val pinned = pins.any { it.key == key }
@@ -261,7 +268,7 @@ fun NetworkScreen(
             }
         },
         floatingActionButton = {
-            if (!atShares && selected.isEmpty() && clip == null && netClip == null && error == null) {
+            if (!atShares && selected.isEmpty() && error == null) {
                 FloatingActionButton(onClick = { newFolder = true }) {
                     Icon(Icons.Filled.CreateNewFolder, "New folder")
                 }
