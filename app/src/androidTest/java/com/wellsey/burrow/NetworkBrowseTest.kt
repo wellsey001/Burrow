@@ -136,18 +136,19 @@ class NetworkBrowseTest {
         makeFolder(folder)
         ActivityScenario.launch(MainActivity::class.java).use {
             openFolder(folder)
-            compose.onAllNodes(hasContentDescription("More")).onFirst().performClick()
-            compose.onNodeWithText("New folder").performClick()
-            // Wait for the menu to finish closing before typing into the dialog
-            waitFor("menu closes and the new folder dialog opens") { shows("Create") && !shows("Pin to Home") }
-            compose.waitForIdle()
+            // The + button
+            compose.onNodeWithContentDescription("New folder").performClick()
+            waitFor("new folder dialog") { shows("Create") }
             val field = compose.onNode(androidx.compose.ui.test.hasSetTextAction())
-            field.performClick()
             field.performTextInput("Made in test")
             waitFor("name typed") { shows("Made in test") }
             compose.onNodeWithText("Create").performClick()
             waitFor("opens the new folder", 20_000) { shows("This folder is empty") }
             assertTrue(runBlocking { Network.smb.exists(server, "media", "$folder\\Made in test") })
+            // The ⋮ menu offers the same
+            compose.onAllNodes(hasContentDescription("More")).onFirst().performClick()
+            compose.onNodeWithText("New folder").performClick()
+            waitFor("menu's New folder opens the dialog") { shows("Create") }
         }
     }
 }
