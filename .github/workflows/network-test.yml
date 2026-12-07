@@ -67,7 +67,14 @@ jobs:
       - run: echo "::add-matcher::.github/kotlin-matcher.json"
 
       - name: Build app and tests
-        run: chmod +x gradlew && ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon -q
+        run: |
+          chmod +x gradlew
+          set -o pipefail
+          if ! ./gradlew assembleDebug assembleDebugAndroidTest --no-daemon -q 2>&1 | tee build.log; then
+            # Show why on the run page (logs need a GitHub sign-in to read)
+            grep -E "What went wrong|Execution failed|^> |^e: |error:" build.log | head -25 | sed 's/^/::error title=build::/'
+            exit 1
+          fi
 
       - name: Enable KVM
         run: |
