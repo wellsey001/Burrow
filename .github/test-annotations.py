@@ -15,7 +15,7 @@ for path in glob.glob(os.path.join(root, "**", "*.xml"), recursive=True):
             bad = case.find("error")
         if bad is not None:
             text = (bad.get("message") or "") + " | " + (bad.text or "")
-            text = " ".join(text.split())[:900].replace("::", ": :")
+            text = " ".join(text.split())[:1800].replace("::", ": :")
             print(f"::error title=FAILED {name}::{text}")
         elif case.find("skipped") is not None:
             print(f"::notice title=skipped {name}::skipped")

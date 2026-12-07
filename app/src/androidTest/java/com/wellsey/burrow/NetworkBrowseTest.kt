@@ -42,6 +42,21 @@ class NetworkBrowseTest {
     private val ctx = inst.targetContext
     private val server = NetServer(id = "test-tower", name = "Tower", host = "10.0.2.2", username = "wellsey", password = "secret")
 
+    /** Every activity lifecycle change, so failures show if Burrow's screen was rebuilt. */
+    private val lifecycle = java.util.Collections.synchronizedList(mutableListOf<String>())
+
+    @Before
+    fun watchLifecycle() {
+        androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance().addLifecycleCallback { a, stage ->
+            if (stage == androidx.test.runner.lifecycle.Stage.CREATED || stage == androidx.test.runner.lifecycle.Stage.DESTROYED ||
+                stage == androidx.test.runner.lifecycle.Stage.PAUSED || stage == androidx.test.runner.lifecycle.Stage.RESUMED
+            ) {
+                lifecycle += "${a.javaClass.simpleName}@${System.identityHashCode(a) % 1000}:${stage.name.take(4)}" +
+                    if (stage == androidx.test.runner.lifecycle.Stage.CREATED) "(cfg ${a.resources.configuration.keyboard}/${a.resources.configuration.hardKeyboardHidden}/${a.resources.configuration.orientation})" else ""
+            }
+        }
+    }
+
     @Before
     fun setUp() {
         Network.save(ctx, server)
@@ -58,13 +73,16 @@ class NetworkBrowseTest {
             .filter { it.isNotBlank() }
             .distinct()
             .joinToString(" | ")
-            .take(600)
+            .take(500)
 
     private fun waitFor(step: String, timeout: Long = 20_000, check: () -> Boolean) {
         try {
             compose.waitUntil(timeout) { runCatching(check).getOrDefault(false) }
         } catch (e: Throwable) {
-            throw AssertionError("$step — on screen: ${runCatching { screen() }.getOrElse { "(nothing: ${it.message?.take(80)})" }}")
+            throw AssertionError(
+                "$step — lifecycle: ${lifecycle.joinToString(" ")} — on screen: " +
+                    runCatching { screen() }.getOrElse { "(nothing: ${it.message?.take(80)})" },
+            )
         }
     }
 
