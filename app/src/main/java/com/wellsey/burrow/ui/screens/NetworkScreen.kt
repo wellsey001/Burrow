@@ -310,6 +310,7 @@ fun NetworkScreen(
     ) { padding ->
         Column(Modifier.padding(padding)) {
             NetBreadcrumbs(loc, onGo = { net.go(it) })
+            if (loading && entries.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
             loc.share?.let { sh -> spaces[sh] }?.takeIf { it.total > 0 }?.let { sp ->
                 Text(
                     "${sizeText(sp.free)} free on ${loc.share}",

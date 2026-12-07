@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -35,6 +38,10 @@ data class NetLocation(val server: NetServer, val share: String?, val path: Stri
 
 /** Saved network servers and browsing their shared folders. */
 class NetworkViewModel(app: Application) : AndroidViewModel(app) {
+
+    companion object {
+        private const val LIST_TIMEOUT_MS = 25_000L
+    }
 
     init {
         Network.init(app)
@@ -96,6 +103,11 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun go(location: NetLocation) {
+        // Never show the last folder's files under the new folder's name while it loads
+        if (location != _location.value) {
+            _entries.value = emptyList()
+            _error.value = null
+        }
         _location.value = location
         reload()
     }
@@ -123,18 +135,32 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
             _loading.value = true
             _error.value = null
             try {
-                _entries.value = if (loc.share == null) {
-                    smb.shares(loc.server)
+                // A server that stops answering must not freeze the screen: give up after a while,
+                // say so, and drop the connection so "Try again" starts fresh.
+                val result = withTimeoutOrNull(LIST_TIMEOUT_MS) {
+                    runInterruptible(Dispatchers.IO) {
+                        runBlocking {
+                            if (loc.share == null) smb.shares(loc.server) else smb.list(loc.server, loc.share, loc.path)
+                        }
+                    }
+                }
+                if (_location.value != loc) return@launch // you've moved on; this list is for elsewhere
+                if (result == null) {
+                    _entries.value = emptyList()
+                    _error.value = "${loc.server.label} isn't answering. Check it's on and you're on the same Wi-Fi, then try again."
+                    withContext(Dispatchers.IO) { smb.forget(loc.server) }
                 } else {
-                    smb.list(loc.server, loc.share, loc.path)
+                    _entries.value = result
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _entries.value = emptyList()
-                _error.value = SmbBrowser.explain(e, loc.server.host)
+                if (_location.value == loc) {
+                    _entries.value = emptyList()
+                    _error.value = SmbBrowser.explain(e, loc.server.host)
+                }
             } finally {
-                _loading.value = false
+                if (_location.value == loc) _loading.value = false
             }
             loadSpace(loc)
         }
@@ -242,7 +268,11 @@ class NetworkViewModel(app: Application) : AndroidViewModel(app) {
         val share = loc.share ?: return
         runOp("Deleting") {
             _progress.value = Progress("Deleting", 0, 0, plural(entries.size, "item"))
-            entries.forEach { smb.delete(loc.server, share, it) }
+            entries.forEach { e ->
+                smb.delete(loc.server, share, e)
+                // Take it off the list straight away rather than waiting for a refresh
+                if (_location.value == loc) _entries.value = _entries.value.filterNot { it.path == e.path }
+            }
             message("Deleted ${plural(entries.size, "item")}")
         }
     }

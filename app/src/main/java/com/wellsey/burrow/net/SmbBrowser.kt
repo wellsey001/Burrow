@@ -156,9 +156,10 @@ class SmbBrowser {
     /** Closes any open connection to [s], e.g. after its details are edited. */
     @Synchronized
     fun forget(s: NetServer) {
-        shares.keys.filter { it.startsWith("${s.id}/") }.forEach { k ->
-            runCatching { shares.remove(k)?.close() }
-        }
+        // Shares aren't closed one by one: that waits for the server to answer, which a stuck
+        // server never does, and every other call would queue up behind it. Force-closing the
+        // connection drops them all at once without waiting.
+        shares.keys.filter { it.startsWith("${s.id}/") }.forEach { shares.remove(it) }
         // force = true: a plain close() only lowers smbj's usage count and can leave a broken
         // connection in its pool, which the next connect() would hand straight back.
         sessions.remove(s.id)?.let { runCatching { it.connection.close(true) } }

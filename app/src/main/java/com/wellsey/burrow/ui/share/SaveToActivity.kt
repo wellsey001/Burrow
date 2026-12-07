@@ -53,7 +53,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -146,7 +146,6 @@ class SaveToActivity : ComponentActivity() {
         var loading by remember { mutableStateOf(false) }
         var error by remember { mutableStateOf<String?>(null) }
         var progress by remember { mutableStateOf<Progress?>(null) }
-        val scope = rememberCoroutineScope()
         val last = remember { decode(prefs.getString("last", null)) }
 
         LaunchedEffect(spot) {
@@ -185,7 +184,8 @@ class SaveToActivity : ComponentActivity() {
 
         fun save(target: Spot) {
             prefs.edit().putString("last", encode(target)).apply()
-            scope.launch {
+            // The activity's own scope runs on the main thread, which the toasts and screen need
+            lifecycleScope.launch {
                 progress = Progress("Preparing", 0, 0)
                 try {
                     saveTo(target) { p -> progress = p }

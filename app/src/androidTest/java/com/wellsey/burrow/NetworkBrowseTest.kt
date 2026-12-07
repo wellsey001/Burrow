@@ -62,7 +62,7 @@ class NetworkBrowseTest {
         try {
             compose.waitUntil(timeout) { runCatching(check).getOrDefault(false) }
         } catch (e: Throwable) {
-            throw AssertionError("$step — on screen: ${screen()}")
+            throw AssertionError("$step — on screen: ${runCatching { screen() }.getOrElse { "(nothing: ${it.message?.take(80)})" }}")
         }
     }
 
