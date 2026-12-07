@@ -14,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -153,12 +154,18 @@ class NetworkBrowseTest {
         makeFolder(folder)
         ActivityScenario.launch(MainActivity::class.java).use {
             openFolder(folder)
-            // The + button opens the name dialog (typing into dialogs is unreliable in the test tools,
-            // and the dialog itself is the one Burrow already uses for phone folders)
+            // The + button, then name it and press the keyboard's Done key
             compose.onNodeWithContentDescription("New folder").performClick()
             waitFor("+ opens the new folder dialog") { shows("Create") }
-            compose.onNodeWithText("Cancel").performClick()
-            waitFor("dialog closes") { !shows("Create") }
+            val field = compose.onNode(androidx.compose.ui.test.hasSetTextAction())
+            field.performTextReplacement("Made in test")
+            field.performImeAction()
+            waitFor("folder made on the server", 20_000) {
+                runBlocking { Network.smb.exists(server, "media", "$folder\\Made in test") }
+            }
+            waitFor("opens the new folder", 20_000) { shows("This folder is empty") }
+            compose.onNodeWithContentDescription("Back").performClick()
+            waitFor("back in $folder") { shows("Made in test") && shows("clip.mp4") }
             // So does the ⋮ menu
             compose.onAllNodes(hasContentDescription("More")).onFirst().performClick()
             compose.onNodeWithText("New folder").performClick()

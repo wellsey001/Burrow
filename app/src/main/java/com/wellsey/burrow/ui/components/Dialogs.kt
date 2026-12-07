@@ -18,6 +18,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,6 +63,9 @@ fun NameDialog(
                 value = value,
                 onValueChange = { value = it },
                 singleLine = true,
+                // The keyboard's Done key confirms too, in case the keyboard covers the buttons
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (valid) onConfirm(value.text.trim()) }),
                 isError = value.text.isNotEmpty() && !valid,
                 supportingText = if (value.text.isNotEmpty() && !valid) {
                     { Text("Names can't contain / \\ : * ? \" < > |") }
