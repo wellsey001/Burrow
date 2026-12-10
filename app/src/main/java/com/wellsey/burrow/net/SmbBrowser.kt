@@ -493,7 +493,9 @@ class SmbBrowser {
                                     while (offset < step.size) {
                                         coroutineContext.ensureActive()
                                         val n = minOf(SERVER_COPY_CHUNK, step.size - offset)
-                                        r.file.remoteCopyTo(offset, w.file, offset, n)
+                                        // smbj only does this within one share; across shares we ask the server directly.
+                                        if (step.src.sameShare(step.dst)) r.file.remoteCopyTo(offset, w.file, offset, n)
+                                        else copyChunks(r.file, w.file, offset, n)
                                         offset += n
                                         serverSideBytes += n
                                         onProgress(n)
@@ -567,6 +569,38 @@ class SmbBrowser {
             throw e
         }
         written
+    }
+
+    /**
+     * Server-side copy between two open files on one server, even on different shares
+     * (FSCTL_SRV_COPYCHUNK_WRITE, what Windows uses). In requests of up to 16 x 1 MB.
+     */
+    private fun copyChunks(src: SmbFile, dst: SmbFile, start: Long, length: Long) {
+        val key = src.ioctl(FSCTL_SRV_REQUEST_RESUME_KEY, true, ByteArray(0), 0, 0).copyOf(24)
+        var at = 0L
+        while (at < length) {
+            val chunks = ArrayList<Pair<Long, Int>>()
+            var batch = 0L
+            while (chunks.size < 16 && at + batch < length) {
+                val n = minOf(1L shl 20, length - at - batch).toInt()
+                chunks += (start + at + batch) to n
+                batch += n
+            }
+            val buf = java.nio.ByteBuffer.allocate(32 + chunks.size * 24).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            buf.put(key)
+            buf.putInt(chunks.size)
+            buf.putInt(0)
+            chunks.forEach { (off, n) ->
+                buf.putLong(off)
+                buf.putLong(off)
+                buf.putInt(n)
+                buf.putInt(0)
+            }
+            val out = dst.ioctl(FSCTL_SRV_COPYCHUNK_WRITE, true, buf.array(), 0, buf.position())
+            val written = if (out.size >= 12) java.nio.ByteBuffer.wrap(out).order(java.nio.ByteOrder.LITTLE_ENDIAN).getInt(8).toLong() else batch
+            if (written <= 0) throw SMBRuntimeException("The server copied nothing")
+            at += written
+        }
     }
 
     /** Why the last server-side copy wasn't possible (for tests and diagnostics). */
@@ -768,6 +802,8 @@ class SmbBrowser {
     }
 
     companion object {
+        private const val FSCTL_SRV_REQUEST_RESUME_KEY = 0x00140078
+        private const val FSCTL_SRV_COPYCHUNK_WRITE = 0x001480F2
         private const val COPY_BUFFER = 4 shl 20
         private const val BUFFER_SIZE = 4 shl 20
         /** Server-side copies go in pieces this big, so progress keeps moving. */
