@@ -494,7 +494,7 @@ class SmbBrowser {
                                         coroutineContext.ensureActive()
                                         val n = minOf(SERVER_COPY_CHUNK, step.size - offset)
                                         // smbj only does this within one share; across shares we ask the server directly.
-                                        if (step.src.sameShare(step.dst)) r.file.remoteCopyTo(offset, w.file, offset, n)
+                                        if ((step.src as Loc.Share).sameShare(step.dst as Loc.Share)) r.file.remoteCopyTo(offset, w.file, offset, n)
                                         else copyChunks(r.file, w.file, offset, n)
                                         offset += n
                                         serverSideBytes += n
