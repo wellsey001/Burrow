@@ -500,11 +500,14 @@ class SmbBrowser {
                                     }
                                     return
                                 } catch (e: IllegalArgumentException) {
+                                    lastServerSideError = "${e.javaClass.simpleName}: ${e.message}"
                                     serverSide = false // not on one connection: send the bytes through the phone
                                 } catch (e: SMBApiException) {
+                                    lastServerSideError = "${e.javaClass.simpleName}: ${e.status} ${e.message}"
                                     serverSide = false // the server can't do it: send the bytes through the phone
                                 } catch (e: SMBRuntimeException) {
                                     if (e.cause != null && isConnectionProblem(e.cause!!)) throw e
+                                    lastServerSideError = "${e.javaClass.simpleName}: ${e.message} / ${e.cause}"
                                     serverSide = false
                                 }
                             }
@@ -565,6 +568,11 @@ class SmbBrowser {
         }
         written
     }
+
+    /** Why the last server-side copy wasn't possible (for tests and diagnostics). */
+    @Volatile
+    var lastServerSideError: String? = null
+        private set
 
     /** Bytes copied server-side since this browser was made (for tests and diagnostics). */
     @Volatile

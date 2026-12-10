@@ -83,6 +83,20 @@ class SambaTransferTest {
     }
 
     @Test
+    fun copiesWithinAShareServerSide() {
+        enabled()
+        val smb = SmbBrowser()
+        runBlocking {
+            if (!smb.exists(server, "media", "Copies2")) smb.mkdir(server, "media", "Copies2")
+            smb.transfer(
+                listOf(Source.of(server, "media", entry(smb, "media", "big.bin"))),
+                Loc.Share(server, "media", "Copies2"), move = false, onProgress = { _, _, _ -> },
+            )
+            println("SAME-SHARE: server-side bytes = ${smb.serverSideBytes}, why not: ${smb.lastServerSideError}")
+        }
+    }
+
+    @Test
     fun movesWithinAShareByRenaming() {
         enabled()
         val smb = SmbBrowser()
@@ -133,7 +147,7 @@ class SambaTransferTest {
             )
             val took = System.currentTimeMillis() - started
             val target = made.single() as Loc.Share
-            println("CROSS-SHARE: 48 MB in ${took} ms, server-side bytes = ${smb.serverSideBytes}")
+            println("CROSS-SHARE: 48 MB in ${took} ms, server-side bytes = ${smb.serverSideBytes}, why not: ${smb.lastServerSideError}")
             val local = tempDir()
             smb.download(server, "backup", listOf(smb.stat(server, "backup", target.path)!!), local) { _, _, _ -> }
             val expected = File(tempDir(), "expected").also { pattern(it) }
