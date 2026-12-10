@@ -122,6 +122,26 @@ class SambaTransferTest {
     }
 
     @Test
+    fun copiesABigFileBetweenSharesQuickly() {
+        enabled()
+        val smb = SmbBrowser()
+        runBlocking {
+            val started = System.currentTimeMillis()
+            val made = smb.transfer(
+                listOf(Source.of(server, "media", entry(smb, "media", "big.bin"))),
+                Loc.Share(server, "backup", ""), move = false, onProgress = { _, _, _ -> },
+            )
+            val took = System.currentTimeMillis() - started
+            val target = made.single() as Loc.Share
+            println("CROSS-SHARE: 48 MB in ${took} ms, server-side bytes = ${smb.serverSideBytes}")
+            val local = tempDir()
+            smb.download(server, "backup", listOf(smb.stat(server, "backup", target.path)!!), local) { _, _, _ -> }
+            val expected = File(tempDir(), "expected").also { pattern(it) }
+            assertEquals(sha(expected), sha(File(local, target.name)))
+        }
+    }
+
+    @Test
     fun refusesToCopyAFolderIntoItself() {
         enabled()
         val smb = SmbBrowser()

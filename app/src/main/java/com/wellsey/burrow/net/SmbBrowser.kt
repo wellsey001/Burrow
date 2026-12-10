@@ -1,5 +1,8 @@
 package com.wellsey.burrow.net
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.channels.Channel
 import com.hierynomus.msdtyp.AccessMask
 import com.hierynomus.msfscc.FileAttributes
 import com.hierynomus.msfscc.fileinformation.FileBasicInformation
@@ -103,6 +106,8 @@ class SmbBrowser {
             .withSecurityProvider(BCSecurityProvider())
             .withTimeout(30, TimeUnit.SECONDS)
             .withSoTimeout(30, TimeUnit.SECONDS)
+            // Bigger reads and writes per round trip (the server can still ask for smaller).
+            .withBufferSize(BUFFER_SIZE)
             .build()
     )
     private val sessions = HashMap<String, Session>()
@@ -471,7 +476,9 @@ class SmbBrowser {
     ) {
         var offset = 0L
         var created = false
-        var serverSide = step.src is Loc.Share && step.dst is Loc.Share && step.src.sameShare(step.dst)
+        // Both ends on the same server (even different shares, like a PC does): ask the server
+        // to copy it itself, instead of sending every byte down to the phone and back up.
+        var serverSide = step.src is Loc.Share && step.dst is Loc.Share && step.src.server.id == step.dst.server.id
         var lostAt = 0L
         try {
             while (true) {
@@ -488,9 +495,12 @@ class SmbBrowser {
                                         val n = minOf(SERVER_COPY_CHUNK, step.size - offset)
                                         r.file.remoteCopyTo(offset, w.file, offset, n)
                                         offset += n
+                                        serverSideBytes += n
                                         onProgress(n)
                                     }
                                     return
+                                } catch (e: IllegalArgumentException) {
+                                    serverSide = false // not on one connection: send the bytes through the phone
                                 } catch (e: SMBApiException) {
                                     serverSide = false // the server can't do it: send the bytes through the phone
                                 } catch (e: SMBRuntimeException) {
@@ -498,15 +508,7 @@ class SmbBrowser {
                                     serverSide = false
                                 }
                             }
-                            val buf = ByteArray(COPY_BUFFER)
-                            while (true) {
-                                coroutineContext.ensureActive()
-                                val n = r.read(buf, offset)
-                                if (n <= 0) break
-                                w.write(buf, offset, n)
-                                offset += n
-                                onProgress(n.toLong())
-                            }
+                            relay(r, w, offset) { n -> offset += n; onProgress(n) }
                         }
                     }
                     return
@@ -524,6 +526,50 @@ class SmbBrowser {
             throw e
         }
     }
+
+    /**
+     * Copies through the phone with reading and writing overlapped: the next piece is read while
+     * the last is being written, so a share-to-share copy isn't waiting on one round trip at a time.
+     * Returns how far it got (the offset to resume from if it stops).
+     */
+    private suspend fun relay(r: Reader, w: Writer, start: Long, onProgress: (Long) -> Unit): Long = coroutineScope {
+        val pieces = Channel<Pair<ByteArray, Int>>(capacity = 3)
+        val free = Channel<ByteArray>(capacity = 4).apply { repeat(4) { trySend(ByteArray(COPY_BUFFER)) } }
+        var written = start
+        val reader = launch(Dispatchers.IO) {
+            var at = start
+            try {
+                while (true) {
+                    val buf = free.receive()
+                    val n = r.read(buf, at)
+                    if (n <= 0) break
+                    pieces.send(buf to n)
+                    at += n
+                }
+            } finally {
+                pieces.close()
+            }
+        }
+        try {
+            for ((buf, n) in pieces) {
+                coroutineContext.ensureActive()
+                w.write(buf, written, n)
+                written += n
+                onProgress(n.toLong())
+                free.trySend(buf)
+            }
+            reader.join()
+        } catch (e: Throwable) {
+            reader.cancel()
+            throw e
+        }
+        written
+    }
+
+    /** Bytes copied server-side since this browser was made (for tests and diagnostics). */
+    @Volatile
+    var serverSideBytes = 0L
+        private set
 
     /** Stops before starting if the files clearly won't fit, rather than failing part-way. */
     private suspend fun checkRoom(dest: Loc, needed: Long) {
@@ -714,7 +760,8 @@ class SmbBrowser {
     }
 
     companion object {
-        private const val COPY_BUFFER = 1 shl 20
+        private const val COPY_BUFFER = 4 shl 20
+        private const val BUFFER_SIZE = 4 shl 20
         /** Server-side copies go in pieces this big, so progress keeps moving. */
         private const val SERVER_COPY_CHUNK = 64L shl 20
 

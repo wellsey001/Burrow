@@ -1,0 +1,62 @@
+name: Samba transfer test
+
+# Copying and moving between two shares on a real Samba server, like Unraid's.
+on:
+  workflow_dispatch:
+
+jobs:
+  samba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start Samba with "media" and "backup"
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq samba smbclient >/dev/null
+          sudo useradd -M -s /usr/sbin/nologin wellsey
+          (echo secret; echo secret) | sudo smbpasswd -s -a wellsey
+          sudo mkdir -p /srv/media /srv/backup
+          sudo tee /etc/samba/smb.conf >/dev/null <<'CONF'
+          [global]
+             workgroup = WORKGROUP
+             server role = standalone server
+             map to guest = Bad User
+             server min protocol = SMB2
+          [media]
+             path = /srv/media
+             read only = no
+             valid users = wellsey
+             create mask = 0777
+             directory mask = 0777
+          [backup]
+             path = /srv/backup
+             read only = no
+             valid users = wellsey
+             create mask = 0777
+             directory mask = 0777
+          CONF
+          sudo systemctl restart smbd
+          python3 -c "import sys; sys.stdout.buffer.write(bytes(i % 251 for i in range(48*1024*1024)))" | sudo tee /srv/media/big.bin >/dev/null
+          sudo mkdir -p "/srv/media/Album/Disc 2"
+          echo one | sudo tee /srv/media/Album/one.txt >/dev/null
+          echo two | sudo tee "/srv/media/Album/Disc 2/two.txt" >/dev/null
+          sudo chown -R wellsey:wellsey /srv/media /srv/backup
+          sudo chmod -R 777 /srv/media /srv/backup
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Test
+        env:
+          SAMBA_TEST: "1"
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew testDebugUnitTest --tests "com.wellsey.burrow.net.SambaTransferTest" --info --no-daemon 2>&1 \
+            | grep -E "SambaTransferTest|CROSS-SHARE|PASSED|FAILED|SKIPPED|Exception|expected|BUILD|tests completed|Assert|at com.wellsey" | head -150
