@@ -3,5 +3,8 @@
         <item name="android:windowBackground">@color/launch_background</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
+        <!-- Android's own launch screen: plain, in the colour the opening animation starts on -->
+        <item name="android:windowSplashScreenBackground">#FF1F3A2E</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@android:color/transparent</item>
     </style>
 </resources>
