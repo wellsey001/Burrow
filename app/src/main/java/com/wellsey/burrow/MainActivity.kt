@@ -202,6 +202,7 @@ private fun BurrowRoot(vm: FilesViewModel, net: NetworkViewModel) {
                                     nav.navigate("network")
                                 }
                             },
+                            onSettings = { nav.navigate("settings") },
                         )
                         Tab.Browse -> BrowserScreen(
                             vm = vm,
@@ -234,6 +235,9 @@ private fun BurrowRoot(vm: FilesViewModel, net: NetworkViewModel) {
                             context.startActivity(com.wellsey.burrow.ui.player.PlayerActivity.intent(context, uri, mime, title))
                         },
                     )
+                }
+                composable("settings") {
+                    com.wellsey.burrow.ui.screens.SettingsScreen(onBack = { nav.popBackStack() })
                 }
                 composable("search") {
                     SearchScreen(

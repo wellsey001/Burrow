@@ -33,11 +33,18 @@ import kotlin.math.min
  * animations off in the phone's settings. The app loads underneath while it plays.
  */
 object Opening {
+    private fun prefs(context: Context) = context.getSharedPreferences("opening", Context.MODE_PRIVATE)
+
+    /** Whether it plays at all: the "Opening animation" switch in this app's settings. */
+    fun isOn(context: Context): Boolean = prefs(context).getBoolean("on", true)
+
+    fun setOn(context: Context, on: Boolean) = prefs(context).edit().putBoolean("on", on).apply()
+
     /** [colour] is what the animation starts on. It covers the app straight away, so nothing flashes up first. */
     fun play(activity: Activity, savedInstanceState: Bundle?, resource: Int, colour: Int) {
         val intent = activity.intent
         val fromIcon = intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
-        if (savedInstanceState != null || !fromIcon || !ValueAnimator.areAnimatorsEnabled()) return
+        if (savedInstanceState != null || !fromIcon || !ValueAnimator.areAnimatorsEnabled() || !isOn(activity)) return
         val root = activity.window.decorView as? ViewGroup ?: return
         val view = OpeningView(activity)
         view.setBackgroundColor(colour)

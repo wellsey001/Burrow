@@ -1,5 +1,6 @@
 package com.wellsey.burrow.ui.screens
 
+import androidx.compose.material.icons.filled.Settings
 import android.os.Environment
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.Add
@@ -89,6 +90,7 @@ fun HomeScreen(
     net: NetworkViewModel,
     onOpenServer: (NetServer) -> Unit,
     onOpenPin: (NetPin) -> Unit,
+    onSettings: () -> Unit,
 ) {
     val pins by Network.pins.collectAsStateWithLifecycle()
     var unpinning by remember { mutableStateOf<NetPin?>(null) }
@@ -123,6 +125,7 @@ fun HomeScreen(
                 actions = {
                     IconButton(onClick = onSearch) { Icon(Icons.Filled.Search, "Search") }
                     IconButton(onClick = { vm.refreshVolumes(); vm.rescan() }) { Icon(Icons.Filled.Refresh, "Refresh") }
+                    IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, "Settings") }
                 },
             )
         },
