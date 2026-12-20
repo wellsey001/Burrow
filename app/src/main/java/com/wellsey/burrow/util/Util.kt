@@ -48,6 +48,12 @@ fun fileUri(context: Context, file: File): Uri =
 
 /** Opens a file in whichever app handles its type. Returns false if no app can. */
 fun openFile(context: Context, file: File): Boolean {
+    // PDFs go straight to Folio when it's installed
+    if (file.extension.equals("pdf", ignoreCase = true) && installed(context, FOLIO)) {
+        val folio = Intent(Intent.ACTION_VIEW).setPackage(FOLIO).setDataAndType(fileUri(context, file), "application/pdf")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(folio) }.isSuccess) return true
+    }
     val intent = Intent(Intent.ACTION_VIEW)
         .setDataAndType(fileUri(context, file), mimeType(file))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -63,6 +69,36 @@ fun openWith(context: Context, file: File) {
         .setDataAndType(fileUri(context, file), mimeType(file))
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     context.startActivity(Intent.createChooser(intent, "Open with"))
+}
+
+private const val FOLIO = "com.wellsey.folio"
+private const val POCKET = "com.wellsey.pockettool"
+
+fun installed(context: Context, pkg: String): Boolean = context.packageManager.getLaunchIntentForPackage(pkg) != null
+
+/** What PocketTool can do with these files, as a menu label, or null if it can't take them (or isn't installed). */
+fun pocketLabel(context: Context, files: List<File>): String? {
+    if (files.isEmpty() || files.any { it.isDirectory } || !installed(context, POCKET)) return null
+    val kinds = files.map { mimeType(it).substringBefore('/') to mimeType(it) }
+    return when {
+        kinds.all { it.first == "image" } -> "Resize, compress or convert"
+        kinds.all { it.first == "video" || it.first == "audio" } -> "Compress or convert"
+        kinds.all { it.second == "application/pdf" } -> "Compress, split or merge"
+        kinds.all { it.second == "text/csv" || it.second.endsWith("spreadsheetml.sheet") } -> "Convert"
+        else -> null
+    }
+}
+
+fun sendToPocketTool(context: Context, files: List<File>) {
+    val uris = ArrayList(files.map { fileUri(context, it) })
+    val types = files.map { mimeType(it) }.distinct()
+    val type = if (types.size == 1) types[0] else types[0].substringBefore('/') + "/*"
+    val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+    else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+    intent.setPackage(POCKET).setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+    // Lets PocketTool read the files for as long as it has them open
+    intent.clipData = android.content.ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+    runCatching { context.startActivity(intent) }
 }
 
 fun shareFiles(context: Context, files: List<File>) {

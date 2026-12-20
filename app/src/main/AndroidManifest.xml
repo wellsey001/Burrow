@@ -16,6 +16,12 @@
     <!-- Lets you install APK files you tap on -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <queries>
+        <package android:name="com.wellsey.knockoff" />
+        <package android:name="com.wellsey.folio" />
+        <package android:name="com.wellsey.pockettool" />
+    </queries>
+
     <application
         android:name=".BurrowApp"
         android:allowBackup="true"
@@ -91,5 +97,11 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <!-- The link with Knock-Off: backups, the shared look, search and crash reports. It checks the caller is Knock-Off. -->
+        <provider
+            android:name="com.wellsey.burrow.Suite"
+            android:authorities="com.wellsey.burrow.suite"
+            android:exported="true"
+            android:initOrder="1000" />
     </application>
 </manifest>

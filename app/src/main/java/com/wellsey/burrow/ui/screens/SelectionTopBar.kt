@@ -1,6 +1,7 @@
 package com.wellsey.burrow.ui.screens
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
@@ -72,6 +73,14 @@ fun SelectionTopBar(
                         text = { Text("Share") },
                         leadingIcon = { Icon(Icons.Filled.Share, null) },
                         onClick = { menu = false; shareFiles(context, chosen.map { it.file }) },
+                    )
+                }
+                val pocket = remember(chosen) { com.wellsey.burrow.util.pocketLabel(context, chosen.map { it.file }) }
+                if (pocket != null) {
+                    DropdownMenuItem(
+                        text = { Text(pocket) },
+                        leadingIcon = { Icon(Icons.Filled.Build, null) },
+                        onClick = { menu = false; com.wellsey.burrow.util.sendToPocketTool(context, chosen.map { it.file }) },
                     )
                 }
                 if (single != null && !single.isDir) {

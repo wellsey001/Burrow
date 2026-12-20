@@ -30,7 +30,17 @@ fun BurrowTheme(content: @Composable () -> Unit) {
     val dark = isSystemInDarkTheme()
     val context = LocalContext.current
     // Match the phone's wallpaper colours (Material You) on Android 12+.
+    val accent = com.wellsey.burrow.Suite.accent(context)
     val colors = when {
+        // The accent picked for every app in Knock-Off wins over the wallpaper
+        accent != 0 -> Color(com.wellsey.burrow.Suite.tuned(accent, dark)).let { c ->
+            val base = if (dark) DarkColors else LightColors
+            val soft = androidx.compose.ui.graphics.lerp(c, base.surface, if (dark) 0.7f else 0.82f)
+            base.copy(
+                primary = c, onPrimary = if (dark) Color(0xFF14161A) else Color.White, primaryContainer = soft, onPrimaryContainer = base.onSurface,
+                secondaryContainer = soft, onSecondaryContainer = base.onSurface, surfaceTint = c,
+            )
+        }
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         dark -> DarkColors

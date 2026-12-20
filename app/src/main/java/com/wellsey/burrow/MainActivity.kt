@@ -85,6 +85,7 @@ class MainActivity : ComponentActivity() {
                 requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7)
             }
         }
+        if (savedInstanceState == null) take(intent)
         setContent {
             BurrowTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
@@ -92,6 +93,21 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        take(intent)
+    }
+
+    /** A file found by Knock-Off's search. Any app can open this screen, so only take paths Burrow handed out itself. */
+    private fun take(intent: android.content.Intent?) {
+        if (Suite.signed(this, intent)) intent?.getStringExtra(EXTRA_FILE)?.let { fileRequest.value = it }
+    }
+
+    companion object {
+        const val EXTRA_FILE = "com.wellsey.burrow.FILE"
+        val fileRequest = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     }
 }
 
@@ -138,6 +154,12 @@ private fun BurrowRoot(vm: FilesViewModel, net: NetworkViewModel) {
             e.extension == "zip" -> zipChoice = e
             !openFile(context, e.file) -> openWith(context, e.file)
         }
+    }
+    val asked by MainActivity.fileRequest.collectAsStateWithLifecycle()
+    LaunchedEffect(asked) {
+        val f = File(asked ?: return@LaunchedEffect)
+        MainActivity.fileRequest.value = null
+        if (f.exists()) openEntry(FileEntry.from(f))
     }
     val showInFolder: (FileEntry) -> Unit = { e ->
         vm.open(if (e.isDir) e.file else e.file.parentFile ?: e.file)
