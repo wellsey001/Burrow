@@ -87,12 +87,18 @@ class MainActivity : ComponentActivity() {
         }
         if (savedInstanceState == null) take(intent)
         setContent {
+        androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
             BurrowTheme {
+com.wellsey.burrow.SeasonalTheme {
                 Surface(color = MaterialTheme.colorScheme.background) {
                     BurrowRoot(vm, net)
                 }
             }
+}
+        
+            com.wellsey.burrow.SeasonalLayer()
         }
+    }
     }
 
     override fun onNewIntent(intent: android.content.Intent) {

@@ -50,6 +50,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            com.wellsey.burrow.SeasonalSetting(androidx.compose.ui.Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             ListItem(
                 headlineContent = { Text("Opening animation") },
                 supportingContent = { Text("Plays when you open Burrow") },
