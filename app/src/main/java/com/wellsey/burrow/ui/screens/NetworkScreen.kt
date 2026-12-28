@@ -1,6 +1,18 @@
 package com.wellsey.burrow.ui.screens
 
 import android.net.Uri
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.ImeAction
+import com.wellsey.burrow.ui.components.SortMenuButton
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -126,8 +138,14 @@ fun NetworkScreen(
     val thumbOf: (FileEntry) -> Any? = { e ->
         loc.share?.let { sh -> RemoteThumb(loc.server.id, sh, e.path, e.lastModified, e.size) }
     }
-    val entries = remember(raw, prefs) {
+    // Type-to-filter: null = closed; matches anywhere in the name, ignoring case
+    var filter by rememberSaveable { mutableStateOf<String?>(null) }
+    val sorted = remember(raw, prefs) {
         vm.repo.sort(raw.filter { prefs.showHidden || !it.hidden }.map { it.asFileEntry() }, prefs)
+    }
+    val entries = remember(sorted, filter) {
+        val q = filter?.trim().orEmpty()
+        if (q.isEmpty()) sorted else sorted.filter { it.name.contains(q, ignoreCase = true) }
     }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var menu by remember { mutableStateOf(false) }
@@ -137,7 +155,7 @@ fun NetworkScreen(
     var editing by rememberSaveable { mutableStateOf(false) }
     var shareByName by rememberSaveable { mutableStateOf(false) }
 
-    LaunchedEffect(loc.share, loc.path) { selected = emptySet() }
+    LaunchedEffect(loc.share, loc.path) { selected = emptySet(); filter = null }
 
     val atShares = loc.share == null
     val chosen = selected.mapNotNull { byPath[it] }
@@ -145,6 +163,7 @@ fun NetworkScreen(
     BackHandler {
         when {
             selected.isNotEmpty() -> selected = emptySet()
+            filter != null -> filter = null
             !net.up() -> onBack()
         }
     }
@@ -208,18 +227,32 @@ fun NetworkScreen(
                         }
                     },
                     title = {
-                        Text(
-                            when {
-                                atShares -> loc.server.label
-                                loc.path.isEmpty() -> loc.share!!
-                                else -> loc.path.substringAfterLast('\\')
-                            },
-                            maxLines = 1,
-                        )
+                        val f = filter
+                        if (f != null) {
+                            FilterField(
+                                value = f,
+                                onChange = { filter = it },
+                                hint = if (atShares) "Filter shares" else "Filter this folder",
+                            )
+                        } else {
+                            Text(
+                                when {
+                                    atShares -> loc.server.label
+                                    loc.path.isEmpty() -> loc.share!!
+                                    else -> loc.path.substringAfterLast('\\')
+                                },
+                                maxLines = 1,
+                            )
+                        }
                     },
                     actions = {
-                        IconButton(onClick = { net.reload() }) { Icon(Icons.Filled.Refresh, "Refresh") }
+                        if (filter == null) {
+                            IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.FilterList, "Filter") }
+                        } else {
+                            IconButton(onClick = { filter = null }) { Icon(Icons.Filled.Close, "Close filter") }
+                        }
                         if (!atShares) {
+                            SortMenuButton(prefs) { change -> vm.updatePrefs(change) }
                             IconButton(onClick = { vm.updatePrefs { it.copy(grid = !it.grid) } }) {
                                 Icon(if (prefs.grid) Icons.Filled.ViewList else Icons.Filled.GridView, "Change view")
                             }
@@ -260,9 +293,16 @@ fun NetworkScreen(
                                 onClick = { menu = false; shareByName = true },
                             )
                             DropdownMenuItem(
-                                text = { Text(if (prefs.showHidden) "Hide hidden files" else "Show hidden files") },
-                                onClick = { menu = false; vm.updatePrefs { it.copy(showHidden = !it.showHidden) } },
+                                text = { Text("Refresh") },
+                                leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                                onClick = { menu = false; net.reload() },
                             )
+                            if (atShares) {
+                                DropdownMenuItem(
+                                    text = { Text(if (prefs.showHidden) "Hide hidden files" else "Show hidden files") },
+                                    onClick = { menu = false; vm.updatePrefs { it.copy(showHidden = !it.showHidden) } },
+                                )
+                            }
                         }
                     },
                 )
@@ -333,7 +373,11 @@ fun NetworkScreen(
                         modifier = Modifier.align(Alignment.Center),
                     )
                     entries.isEmpty() -> Text(
-                        if (atShares) "No shared folders found" else "This folder is empty",
+                        when {
+                            !filter.isNullOrBlank() -> "Nothing here matches \"${filter!!.trim()}\""
+                            atShares -> "No shared folders found"
+                            else -> "This folder is empty"
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -418,6 +462,34 @@ fun NetworkScreen(
             onConfirm = { shareByName = false; net.go(NetLocation(loc.server, it)) },
         )
     }
+}
+
+/** The search box that replaces the title while filtering. Opens with the keyboard up. */
+@Composable
+private fun FilterField(value: String, onChange: (String) -> Unit, hint: String) {
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    TextField(
+        value = value,
+        onValueChange = onChange,
+        placeholder = { Text(hint) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        trailingIcon = if (value.isNotEmpty()) {
+            { IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Clear, "Clear") } }
+        } else null,
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .focusRequester(focus),
+    )
 }
 
 @Composable

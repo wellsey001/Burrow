@@ -68,10 +68,10 @@ class FileRepository(context: Context) {
 
     fun sort(entries: List<FileEntry>, prefs: ViewPrefs): List<FileEntry> {
         val base: Comparator<FileEntry> = when (prefs.sortBy) {
-            SortBy.Name -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            SortBy.Name -> Comparator { a, b -> naturalCompare(a.name, b.name) }
             SortBy.Date -> compareBy { it.lastModified }
             SortBy.Size -> compareBy { if (it.isDir) it.childCount.toLong() else it.size }
-            SortBy.Type -> compareBy<FileEntry> { it.extension }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name }
+            SortBy.Type -> compareBy<FileEntry> { it.extension }.then(Comparator { a, b -> naturalCompare(a.name, b.name) })
         }
         val ordered = if (prefs.descending) base.reversed() else base
         val withFolders = if (prefs.foldersFirst) compareBy<FileEntry> { !it.isDir }.then(ordered) else ordered
@@ -381,4 +381,35 @@ class FileRepository(context: Context) {
         if (paths.isEmpty()) return
         MediaScannerConnection.scanFile(appContext, paths.distinct().toTypedArray(), null, null)
     }
+}
+
+/**
+ * Name order the way people read it: "Episode 2" before "Episode 10", ignoring case.
+ * Runs of digits are compared as numbers; everything else letter by letter.
+ */
+fun naturalCompare(a: String, b: String): Int {
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        val ca = a[i]
+        val cb = b[j]
+        if (ca.isDigit() && cb.isDigit()) {
+            val si = i
+            val sj = j
+            while (i < a.length && a[i].isDigit()) i++
+            while (j < b.length && b[j].isDigit()) j++
+            val na = a.substring(si, i).trimStart('0')
+            val nb = b.substring(sj, j).trimStart('0')
+            if (na.length != nb.length) return na.length - nb.length
+            val c = na.compareTo(nb)
+            if (c != 0) return c
+        } else {
+            val c = ca.lowercaseChar().compareTo(cb.lowercaseChar())
+            if (c != 0) return c
+            i++
+            j++
+        }
+    }
+    val rest = (a.length - i) - (b.length - j)
+    return if (rest != 0) rest else a.compareTo(b)
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.wellsey.burrow.net.Loc
@@ -173,6 +174,46 @@ class NetworkBrowseTest {
             compose.onAllNodes(hasContentDescription("More")).onFirst().performClick()
             compose.onNodeWithText("New folder").performClick()
             waitFor("menu's New folder opens the dialog") { shows("Create") }
+        }
+    }
+
+    private fun top(text: String) = compose.onNodeWithText(text).fetchSemanticsNode().boundsInRoot.top
+
+    /** Sorting and type-to-filter in a server folder (media: big.bin, clip.mp4, photo.jpg, song.mp3…). */
+    @Test
+    fun sortsAndFiltersAServerFolder() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Home shows the server") { shows("Tower") }
+            val lists = compose.onAllNodes(hasScrollAction())
+            for (i in 0 until lists.fetchSemanticsNodes().size) {
+                if (runCatching { lists[i].performScrollToNode(hasText("Tower")) }.isSuccess) break
+            }
+            compose.onAllNodesWithText("Tower").onFirst().performClick()
+            waitFor("server shows its shares") { shows("media") }
+            compose.onNodeWithText("media").performClick()
+            waitFor("media lists its files") { shows("big.bin") && shows("song.mp3") }
+
+            // Z to A puts song.mp3 above big.bin
+            compose.onNodeWithContentDescription("Sort").performClick()
+            compose.onNodeWithText("Name").performClick()
+            compose.onNodeWithText("Z to A").performClick()
+            waitFor("Z to A order") { top("song.mp3") < top("big.bin") }
+            // Biggest first puts big.bin (48 MB) above everything else
+            compose.onNodeWithText("Size").performClick()
+            waitFor("biggest first") { top("big.bin") < top("song.mp3") && top("big.bin") < top("clip.mp4") }
+            compose.onNodeWithText("Name").performClick()
+            compose.onNodeWithText("A to Z").performClick()
+            Espresso.pressBack() // close the menu
+
+            // Filter as you type
+            compose.onNodeWithContentDescription("Filter").performClick()
+            val field = compose.onNode(androidx.compose.ui.test.hasSetTextAction())
+            field.performTextReplacement("CLIP")
+            waitFor("filter keeps only matches") { shows("clip.mp4") && shows("clip.mkv") && !shows("big.bin") && !shows("photo.jpg") }
+            field.performTextReplacement("nothing-like-this")
+            waitFor("no matches message") { shows("Nothing here matches \"nothing-like-this\"") }
+            compose.onNodeWithContentDescription("Close filter").performClick()
+            waitFor("filter closed, everything back") { shows("big.bin") && shows("photo.jpg") }
         }
     }
 }

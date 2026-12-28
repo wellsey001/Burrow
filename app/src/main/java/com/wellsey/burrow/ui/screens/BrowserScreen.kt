@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.wellsey.burrow.net.Loc
 import com.wellsey.burrow.net.Network
 import com.wellsey.burrow.ui.FilesViewModel
+import com.wellsey.burrow.ui.components.SortMenuButton
 import com.wellsey.burrow.ui.components.FileCell
 import com.wellsey.burrow.ui.components.FileRow
 import com.wellsey.burrow.ui.components.NameDialog
@@ -83,7 +84,6 @@ fun BrowserScreen(
     val netClip by Network.clip.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selected by remember { mutableStateOf(setOf<String>()) }
-    var sortMenu by remember { mutableStateOf(false) }
     var newFolder by remember { mutableStateOf(false) }
 
     LaunchedEffect(dir) { selected = emptySet() }
@@ -134,32 +134,7 @@ fun BrowserScreen(
                         IconButton(onClick = { vm.updatePrefs { it.copy(grid = !it.grid) } }) {
                             Icon(if (prefs.grid) Icons.Filled.ViewList else Icons.Filled.GridView, "Change view")
                         }
-                        IconButton(onClick = { sortMenu = true }) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort") }
-                        DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                            SortBy.entries.forEach { s ->
-                                DropdownMenuItem(
-                                    text = { Text(s.label) },
-                                    leadingIcon = { RadioButton(selected = prefs.sortBy == s, onClick = null) },
-                                    onClick = { vm.updatePrefs { it.copy(sortBy = s) } },
-                                )
-                            }
-                            HorizontalDivider()
-                            DropdownMenuItem(
-                                text = { Text("Reverse order") },
-                                leadingIcon = { Checkbox(checked = prefs.descending, onCheckedChange = null) },
-                                onClick = { vm.updatePrefs { it.copy(descending = !it.descending) } },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Folders first") },
-                                leadingIcon = { Checkbox(checked = prefs.foldersFirst, onCheckedChange = null) },
-                                onClick = { vm.updatePrefs { it.copy(foldersFirst = !it.foldersFirst) } },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Show hidden files") },
-                                leadingIcon = { Checkbox(checked = prefs.showHidden, onCheckedChange = null) },
-                                onClick = { vm.updatePrefs { it.copy(showHidden = !it.showHidden) } },
-                            )
-                        }
+                        SortMenuButton(prefs) { change -> vm.updatePrefs(change) }
                     },
                 )
             }

@@ -41,7 +41,7 @@ jobs:
           SAMBA_TEST: "1"
         run: |
           chmod +x gradlew
-          ./gradlew testDebugUnitTest --tests "com.wellsey.burrow.net.SambaTransferTest" --no-daemon
+          ./gradlew testDebugUnitTest --tests "com.wellsey.burrow.net.SambaTransferTest" --tests "com.wellsey.burrow.data.NaturalSortTest" --no-daemon
 
       - name: Show results
         if: always()
