@@ -69,8 +69,10 @@ class FileRepository(context: Context) {
     fun sort(entries: List<FileEntry>, prefs: ViewPrefs): List<FileEntry> {
         val base: Comparator<FileEntry> = when (prefs.sortBy) {
             SortBy.Name -> Comparator { a, b -> naturalCompare(a.name, b.name) }
-            SortBy.Date -> compareBy { it.lastModified }
-            SortBy.Size -> compareBy { if (it.isDir) it.childCount.toLong() else it.size }
+            // Ties (same date or size, or things with neither, like shares) fall back to name order
+            SortBy.Date -> compareBy<FileEntry> { it.lastModified }.then(Comparator { a, b -> naturalCompare(a.name, b.name) })
+            SortBy.Size -> compareBy<FileEntry> { if (it.isDir) it.childCount.toLong() else it.size }
+                .then(Comparator { a, b -> naturalCompare(a.name, b.name) })
             SortBy.Type -> compareBy<FileEntry> { it.extension }.then(Comparator { a, b -> naturalCompare(a.name, b.name) })
         }
         val ordered = if (prefs.descending) base.reversed() else base

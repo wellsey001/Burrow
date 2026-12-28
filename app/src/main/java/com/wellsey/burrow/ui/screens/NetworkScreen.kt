@@ -251,8 +251,8 @@ fun NetworkScreen(
                         } else {
                             IconButton(onClick = { filter = null }) { Icon(Icons.Filled.Close, "Close filter") }
                         }
+                        SortMenuButton(prefs) { change -> vm.updatePrefs(change) }
                         if (!atShares) {
-                            SortMenuButton(prefs) { change -> vm.updatePrefs(change) }
                             IconButton(onClick = { vm.updatePrefs { it.copy(grid = !it.grid) } }) {
                                 Icon(if (prefs.grid) Icons.Filled.ViewList else Icons.Filled.GridView, "Change view")
                             }

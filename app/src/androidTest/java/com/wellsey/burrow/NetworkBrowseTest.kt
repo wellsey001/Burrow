@@ -189,7 +189,13 @@ class NetworkBrowseTest {
                 if (runCatching { lists[i].performScrollToNode(hasText("Tower")) }.isSuccess) break
             }
             compose.onAllNodesWithText("Tower").onFirst().performClick()
-            waitFor("server shows its shares") { shows("media") }
+            waitFor("server shows its shares") { shows("media") && shows("backup") }
+            // The list of shares filters too
+            compose.onNodeWithContentDescription("Filter").performClick()
+            compose.onNode(androidx.compose.ui.test.hasSetTextAction()).performTextReplacement("med")
+            waitFor("share filter") { shows("media") && !shows("backup") && !shows("tiny") }
+            compose.onNodeWithContentDescription("Close filter").performClick()
+            waitFor("all shares back") { shows("backup") }
             compose.onNodeWithText("media").performClick()
             waitFor("media lists its files") { shows("big.bin") && shows("song.mp3") }
 
