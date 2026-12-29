@@ -181,7 +181,7 @@ class NetworkBrowseTest {
 
     /** Sorting and type-to-filter in a server folder (media: big.bin, clip.mp4, photo.jpg, song.mp3…). */
     @Test
-    fun sortsAndFiltersAServerFolder() {
+    fun sortsAServerFolder() {
         ActivityScenario.launch(MainActivity::class.java).use {
             waitFor("Home shows the server") { shows("Tower") }
             val lists = compose.onAllNodes(hasScrollAction())
@@ -207,10 +207,26 @@ class NetworkBrowseTest {
             // Biggest first puts big.bin (48 MB) above everything else
             compose.onNodeWithText("Size").performClick()
             waitFor("biggest first") { top("big.bin") < top("song.mp3") && top("big.bin") < top("clip.mp4") }
+            // Put it back for the other tests
             compose.onNodeWithText("Name").performClick()
             compose.onNodeWithText("A to Z").performClick()
-            inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK) // close the menu
-            waitFor("sort menu closes") { !shows("Z to A") && !shows("A to Z") }
+            waitFor("back to A to Z") { top("big.bin") < top("song.mp3") }
+        }
+    }
+
+    /** Type-to-filter in a server folder. */
+    @Test
+    fun filtersAServerFolder() {
+        ActivityScenario.launch(MainActivity::class.java).use {
+            waitFor("Home shows the server") { shows("Tower") }
+            val lists = compose.onAllNodes(hasScrollAction())
+            for (i in 0 until lists.fetchSemanticsNodes().size) {
+                if (runCatching { lists[i].performScrollToNode(hasText("Tower")) }.isSuccess) break
+            }
+            compose.onAllNodesWithText("Tower").onFirst().performClick()
+            waitFor("server shows its shares") { shows("media") }
+            compose.onNodeWithText("media").performClick()
+            waitFor("media lists its files") { shows("big.bin") && shows("song.mp3") }
 
             // Filter as you type
             compose.onNodeWithContentDescription("Filter").performClick()
