@@ -126,12 +126,12 @@ class NetworkBrowseTest {
             Thread.sleep(2_000) // let thumbnails start loading
             compose.onNodeWithText("clip.mp4").performTouchInput { longClick() }
             waitFor("long-press selects") { shows("1 selected") }
-            compose.onNodeWithContentDescription("More").performClick()
             compose.onNodeWithText("Select all").performClick()
             waitFor("select all") { shows("4 selected") }
-            compose.onNodeWithContentDescription("Delete").performClick()
+            // Delete is in the bar along the bottom
+            compose.onNodeWithText("Delete").performClick()
             waitFor("delete asks first") { shows("Cancel") }
-            compose.onNode(hasText("Delete")).performClick()
+            compose.onNode(hasText("Delete") and androidx.compose.ui.test.hasAnyAncestor(androidx.compose.ui.test.isDialog())).performClick()
             waitFor("folder is empty after deleting everything", 30_000) { shows("This folder is empty") }
 
             // Back to media: must list media's own files, not the deleted ones

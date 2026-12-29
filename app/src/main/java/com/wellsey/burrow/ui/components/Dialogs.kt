@@ -145,29 +145,5 @@ fun DetailsDialog(vm: FilesViewModel, entry: FileEntry, onDismiss: () -> Unit) {
 /** Shown while copying, moving, zipping or extracting. */
 @Composable
 fun ProgressBanner(progress: Progress, onCancel: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
-        shape = MaterialTheme.shapes.large,
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-    ) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    val pct = if (progress.total > 0) " · ${(progress.fraction * 100).toInt()}%" else ""
-                    Text("${progress.title}…$pct", style = MaterialTheme.typography.titleSmall)
-                    if (progress.detail.isNotBlank()) {
-                        Text(progress.detail, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-                    }
-                }
-                TextButton(onClick = onCancel) { Text("Cancel") }
-            }
-            if (progress.total > 0) {
-                LinearProgressIndicator(progress = { progress.fraction }, modifier = Modifier.fillMaxWidth())
-            } else {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-        }
-    }
+    ProgressPill(progress, onCancel)
 }

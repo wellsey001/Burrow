@@ -1,5 +1,6 @@
 package com.wellsey.burrow.ui.screens
 
+import com.wellsey.burrow.ui.components.BoldTopBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,10 +62,9 @@ fun CleanupScreen(vm: FilesViewModel, onOpenList: (ListKind) -> Unit) {
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
-            TopAppBar(
-                title = { Text("Clean up") },
-                actions = { IconButton(onClick = { vm.rescan() }) { Icon(Icons.Filled.Refresh, "Scan again") } },
-            )
+            BoldTopBar(title = "Clean up") {
+                IconButton(onClick = { vm.rescan() }) { Icon(Icons.Filled.Refresh, "Scan again") }
+            }
         },
     ) { padding ->
         LazyColumn(
@@ -85,8 +85,8 @@ fun CleanupScreen(vm: FilesViewModel, onOpenList: (ListKind) -> Unit) {
                 val stat = summary[c.kind]
                 Surface(
                     onClick = { onOpenList(c.kind) },
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -94,7 +94,11 @@ fun CleanupScreen(vm: FilesViewModel, onOpenList: (ListKind) -> Unit) {
                             .fillMaxWidth()
                             .padding(16.dp),
                     ) {
-                        Icon(c.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+                        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
+                            androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
+                                Icon(c.icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                            }
+                        }
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(c.kind.title, style = MaterialTheme.typography.titleMedium)
@@ -111,7 +115,7 @@ fun CleanupScreen(vm: FilesViewModel, onOpenList: (ListKind) -> Unit) {
                                     stat.count == 0 -> "None"
                                     else -> formatSize(stat.bytes)
                                 },
-                                style = MaterialTheme.typography.labelLarge,
+                                style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
                             )
                         }

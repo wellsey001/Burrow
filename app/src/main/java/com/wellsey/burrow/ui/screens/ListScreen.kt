@@ -44,6 +44,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wellsey.burrow.data.FileEntry
 import com.wellsey.burrow.data.ListKind
 import com.wellsey.burrow.ui.FilesViewModel
+import com.wellsey.burrow.ui.components.BoldTopBar
+import com.wellsey.burrow.ui.components.InfoLine
+import com.wellsey.burrow.ui.components.selectionTint
 import com.wellsey.burrow.ui.components.ConfirmDeleteDialog
 import com.wellsey.burrow.ui.components.FileRow
 import com.wellsey.burrow.util.formatSize
@@ -82,30 +85,14 @@ fun ListScreen(
         topBar = {
             if (selected.isNotEmpty()) {
                 SelectionTopBar(
-                    vm = vm,
                     chosen = chosen,
                     allCount = all.size,
                     onSelectAll = { selected = all.map { it.path }.toSet() },
                     onClear = { selected = emptySet() },
-                    canPasteHere = false,
                 )
             } else {
-                TopAppBar(
-                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                    title = {
-                        Column {
-                            Text(kind.title)
-                            if (sections != null) {
-                                Text(
-                                    "${FilesViewModel.plural(all.size, if (kind == ListKind.EmptyFolders) "folder" else "file")} · " +
-                                        formatSize(all.sumOf { it.size }),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    },
-                    actions = {
+                Column {
+                    BoldTopBar(title = kind.title, onBack = onBack) {
                         if (kind == ListKind.Duplicates && sections != null && sections.isNotEmpty()) {
                             // Keep the oldest copy in each group, select the rest.
                             TextButton(onClick = {
@@ -114,13 +101,22 @@ fun ListScreen(
                         } else if (isCleanup && all.isNotEmpty()) {
                             TextButton(onClick = { selected = all.map { it.path }.toSet() }) { Text("Select all") }
                         }
-                    },
-                )
+                    }
+                    if (sections != null) {
+                        InfoLine(
+                            "${FilesViewModel.plural(all.size, if (kind == ListKind.EmptyFolders) "folder" else "file")} · " +
+                                formatSize(all.sumOf { it.size }),
+                        )
+                    }
+                }
             }
         },
         bottomBar = {
+            if (!isCleanup && selected.isNotEmpty()) {
+                SelectionActions(vm = vm, chosen = chosen, onClear = { selected = emptySet() }, canPasteHere = false)
+            }
             if (isCleanup && selected.isNotEmpty()) {
-                Surface(tonalElevation = 3.dp) {
+                Surface(color = selectionTint()) {
                     Button(
                         onClick = { confirm = true },
                         colors = ButtonDefaults.buttonColors(
@@ -183,8 +179,7 @@ fun ListScreen(
                                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
                                     Text(
                                         section.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
+                                        style = MaterialTheme.typography.titleMedium,
                                         maxLines = 1,
                                         modifier = Modifier.weight(1f),
                                     )

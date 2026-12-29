@@ -1,5 +1,7 @@
 package com.wellsey.burrow.ui.screens
 
+import com.wellsey.burrow.ui.components.SectionHeader
+import com.wellsey.burrow.ui.components.BoldTopBar
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -43,13 +45,11 @@ fun SettingsScreen(onBack: () -> Unit) {
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
-            TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-            )
+            BoldTopBar(title = "Settings", onBack = onBack)
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            SectionHeader("Appearance")
             com.wellsey.burrow.SeasonalSetting(androidx.compose.ui.Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             ListItem(
                 headlineContent = { Text("Opening animation") },
@@ -60,6 +60,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Opening.setOn(context, it)
                 },
             )
+            SectionHeader("About")
             ListItem(
                 headlineContent = { Text("Version $version") },
                 supportingContent = { Text("See what's new on GitHub") },

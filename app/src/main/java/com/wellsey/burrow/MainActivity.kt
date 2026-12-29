@@ -25,6 +25,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -183,7 +185,7 @@ private fun BurrowRoot(vm: FilesViewModel, net: NetworkViewModel) {
             Column {
                 localProgress?.let { ProgressBanner(it, onCancel = { vm.cancelOp() }) }
                     ?: netProgress?.let { ProgressBanner(it, onCancel = { net.cancelOp() }) }
-                NavigationBar {
+                NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerLow, tonalElevation = 0.dp) {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
                             selected = tab == t,
@@ -192,7 +194,14 @@ private fun BurrowRoot(vm: FilesViewModel, net: NetworkViewModel) {
                                 nav.popBackStack("main", inclusive = false)
                             },
                             icon = { Icon(if (tab == t) t.selectedIcon else t.icon, null) },
-                            label = { Text(t.label) },
+                            label = { Text(t.label, fontWeight = if (tab == t) FontWeight.Bold else FontWeight.SemiBold) },
+                            colors = NavigationBarItemDefaults.colors(
+                                indicatorColor = MaterialTheme.colorScheme.primary,
+                                selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                            ),
                         )
                     }
                 }

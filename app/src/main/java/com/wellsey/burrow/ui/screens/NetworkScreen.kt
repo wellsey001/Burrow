@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -97,7 +98,19 @@ import com.wellsey.burrow.net.SmbBrowser
 import com.wellsey.burrow.ui.FilesViewModel
 import com.wellsey.burrow.ui.NetLocation
 import com.wellsey.burrow.ui.NetworkViewModel
+import com.wellsey.burrow.ui.components.ActionBar
+import com.wellsey.burrow.ui.components.BarAction
+import com.wellsey.burrow.ui.components.BoldTopBar
 import com.wellsey.burrow.ui.components.ConfirmDeleteDialog
+import com.wellsey.burrow.ui.components.EmptyState
+import com.wellsey.burrow.ui.components.FilterPill
+import com.wellsey.burrow.ui.components.InfoLine
+import com.wellsey.burrow.ui.components.PasteBar
+import com.wellsey.burrow.ui.components.SelectionHeader
+import com.wellsey.burrow.ui.components.ToolSquare
+import com.wellsey.burrow.ui.components.ToolsRow
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.SearchOff
 import com.wellsey.burrow.ui.components.FileCell
 import com.wellsey.burrow.ui.components.FileRow
 import com.wellsey.burrow.ui.components.NameDialog
@@ -181,136 +194,123 @@ fun NetworkScreen(
         }
     }
 
+    // Where you are, as tappable steps above the big title
+    val trail: List<Pair<String, () -> Unit>> = buildList {
+        val share = loc.share ?: return@buildList
+        add(loc.server.label to { net.go(NetLocation(loc.server, null)) })
+        if (loc.path.isNotEmpty()) {
+            add(share to { net.go(NetLocation(loc.server, share, "")) })
+            val parts = loc.path.split('\\').filter { it.isNotEmpty() }
+            var acc = ""
+            parts.dropLast(1).forEach { p ->
+                acc = SmbBrowser.join(acc, p)
+                val target = acc
+                add(p to { net.go(NetLocation(loc.server, share, target)) })
+            }
+        }
+    }
+    val space = loc.share?.let { spaces[it] }?.takeIf { it.total > 0 }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             if (selected.isNotEmpty()) {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                    navigationIcon = { IconButton(onClick = { selected = emptySet() }) { Icon(Icons.Filled.Close, "Clear selection") } },
-                    title = { Text("${chosen.size} selected") },
-                    actions = {
-                        IconButton(onClick = { vm.clearClip(); net.copy(chosen, cut = false); selected = emptySet() }) {
-                            Icon(Icons.Filled.ContentCopy, "Copy")
-                        }
-                        IconButton(onClick = { vm.clearClip(); net.copy(chosen, cut = true); selected = emptySet() }) {
-                            Icon(Icons.Filled.ContentCut, "Cut")
-                        }
-                        IconButton(onClick = { deleting = chosen }) { Icon(Icons.Filled.Delete, "Delete") }
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Select all") },
-                                leadingIcon = { Icon(Icons.Filled.SelectAll, null) },
-                                onClick = { menu = false; selected = entries.map { it.path }.toSet() },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Download to phone") },
-                                leadingIcon = { Icon(Icons.Filled.Download, null) },
-                                onClick = { menu = false; net.download(chosen); selected = emptySet() },
-                            )
-                            chosen.singleOrNull()?.let { one ->
-                                DropdownMenuItem(
-                                    text = { Text("Rename") },
-                                    leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, null) },
-                                    onClick = { menu = false; renaming = one },
-                                )
-                            }
-                        }
-                    },
+                SelectionHeader(
+                    count = chosen.size,
+                    onClear = { selected = emptySet() },
+                    onSelectAll = if (chosen.size < entries.size) ({ selected = entries.map { it.path }.toSet() }) else null,
                 )
             } else {
-                TopAppBar(
-                    navigationIcon = {
-                        IconButton(onClick = { if (!net.up()) onBack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                Column {
+                    BoldTopBar(
+                        title = when {
+                            atShares -> loc.server.label
+                            loc.path.isEmpty() -> loc.share!!
+                            else -> loc.path.substringAfterLast('\\')
+                        },
+                        trail = trail,
+                        onBack = { if (!net.up()) onBack() },
+                    ) {
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (loc.share != null) {
+                                    DropdownMenuItem(
+                                        text = { Text("New folder") },
+                                        leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
+                                        onClick = { menu = false; newFolder = true },
+                                    )
+                                }
+                                loc.share?.let { sh ->
+                                    val key = NetPin(loc.server.id, sh, loc.path, "").key
+                                    val pinned = pins.any { it.key == key }
+                                    DropdownMenuItem(
+                                        text = { Text(if (pinned) "Unpin from Home" else "Pin to Home") },
+                                        leadingIcon = { Icon(Icons.Filled.PushPin, null) },
+                                        onClick = {
+                                            menu = false
+                                            if (pinned) {
+                                                Network.unpin(context, key)
+                                            } else {
+                                                val label = if (loc.path.isEmpty()) sh else loc.path.substringAfterLast('\\')
+                                                Network.pin(context, NetPin(loc.server.id, sh, loc.path, label))
+                                                net.say("Pinned \"$label\" to Home")
+                                            }
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text("Refresh") },
+                                    leadingIcon = { Icon(Icons.Filled.Refresh, null) },
+                                    onClick = { menu = false; net.reload() },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Edit server") },
+                                    onClick = { menu = false; editing = true },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Open a share by name") },
+                                    onClick = { menu = false; shareByName = true },
+                                )
+                                if (atShares) {
+                                    DropdownMenuItem(
+                                        text = { Text(if (prefs.showHidden) "Hide hidden files" else "Show hidden files") },
+                                        onClick = { menu = false; vm.updatePrefs { it.copy(showHidden = !it.showHidden) } },
+                                    )
+                                }
+                            }
                         }
-                    },
-                    title = {
-                        val f = filter
-                        if (f != null) {
-                            FilterField(
-                                value = f,
-                                onChange = { filter = it },
-                                hint = if (atShares) "Filter shares" else "Filter this folder",
-                            )
-                        } else {
-                            Text(
-                                when {
-                                    atShares -> loc.server.label
-                                    loc.path.isEmpty() -> loc.share!!
-                                    else -> loc.path.substringAfterLast('\\')
-                                },
-                                maxLines = 1,
-                            )
-                        }
-                    },
-                    actions = {
-                        if (filter == null) {
-                            IconButton(onClick = { filter = "" }) { Icon(Icons.Filled.FilterList, "Filter") }
-                        } else {
-                            IconButton(onClick = { filter = null }) { Icon(Icons.Filled.Close, "Close filter") }
-                        }
-                        SortMenuButton(prefs) { change -> vm.updatePrefs(change) }
+                    }
+                    ToolsRow {
+                        FilterPill(filter, { filter = it }, if (atShares) "Filter shares" else "Filter this folder", Modifier.weight(1f))
+                        SortMenuButton(prefs, chip = true) { change -> vm.updatePrefs(change) }
                         if (!atShares) {
-                            IconButton(onClick = { vm.updatePrefs { it.copy(grid = !it.grid) } }) {
-                                Icon(if (prefs.grid) Icons.Filled.ViewList else Icons.Filled.GridView, "Change view")
+                            ToolSquare(if (prefs.grid) Icons.Filled.ViewList else Icons.Filled.GridView, "Change view") {
+                                vm.updatePrefs { it.copy(grid = !it.grid) }
                             }
                         }
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            if (loc.share != null) {
-                                DropdownMenuItem(
-                                    text = { Text("New folder") },
-                                    leadingIcon = { Icon(Icons.Filled.CreateNewFolder, null) },
-                                    onClick = { menu = false; newFolder = true },
-                                )
-                            }
-                            loc.share?.let { sh ->
-                                val key = NetPin(loc.server.id, sh, loc.path, "").key
-                                val pinned = pins.any { it.key == key }
-                                DropdownMenuItem(
-                                    text = { Text(if (pinned) "Unpin from Home" else "Pin to Home") },
-                                    leadingIcon = { Icon(Icons.Filled.PushPin, null) },
-                                    onClick = {
-                                        menu = false
-                                        if (pinned) {
-                                            Network.unpin(context, key)
-                                        } else {
-                                            val label = if (loc.path.isEmpty()) sh else loc.path.substringAfterLast('\\')
-                                            Network.pin(context, NetPin(loc.server.id, sh, loc.path, label))
-                                            net.say("Pinned \"$label\" to Home")
-                                        }
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text("Edit server") },
-                                onClick = { menu = false; editing = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Open a share by name") },
-                                onClick = { menu = false; shareByName = true },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Refresh") },
-                                leadingIcon = { Icon(Icons.Filled.Refresh, null) },
-                                onClick = { menu = false; net.reload() },
-                            )
-                            if (atShares) {
-                                DropdownMenuItem(
-                                    text = { Text(if (prefs.showHidden) "Hide hidden files" else "Show hidden files") },
-                                    onClick = { menu = false; vm.updatePrefs { it.copy(showHidden = !it.showHidden) } },
-                                )
-                            }
-                        }
-                    },
-                )
+                    }
+                    if (error == null && !(loading && raw.isEmpty())) {
+                        InfoLine(
+                            listOfNotNull(
+                                FilesViewModel.plural(raw.size, if (atShares) "share" else "item"),
+                                space?.let { "${sizeText(it.free)} free" },
+                            ).joinToString(" · "),
+                            warn = space != null && space.free < space.total / 10,
+                        )
+                    }
+                    if (loading && entries.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                }
             }
         },
         floatingActionButton = {
             if (!atShares && selected.isEmpty() && error == null) {
-                FloatingActionButton(onClick = { newFolder = true }) {
+                FloatingActionButton(
+                    onClick = { newFolder = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    shape = MaterialTheme.shapes.large,
+                ) {
                     Icon(Icons.Filled.CreateNewFolder, "New folder")
                 }
             }
@@ -318,48 +318,30 @@ fun NetworkScreen(
         bottomBar = {
             val c = clip
             val nc = netClip
-            if (nc != null && !atShares) {
-                PasteBar(
+            when {
+                selected.isNotEmpty() -> ActionBar(
+                    buildList {
+                        add(BarAction("Copy", Icons.Filled.ContentCopy) { vm.clearClip(); net.copy(chosen, cut = false); selected = emptySet() })
+                        add(BarAction("Move", Icons.Filled.ContentCut) { vm.clearClip(); net.copy(chosen, cut = true); selected = emptySet() })
+                        add(BarAction("To phone", Icons.Filled.Download) { net.download(chosen); selected = emptySet() })
+                        add(BarAction("Delete", Icons.Filled.Delete, danger = true) { deleting = chosen })
+                        chosen.singleOrNull()?.let { one -> add(BarAction("Rename", Icons.Filled.DriveFileRenameOutline) { renaming = one }) }
+                    },
+                )
+                nc != null && !atShares -> PasteBar(
                     text = "${FilesViewModel.plural(nc.entries.size, "item")} from ${nc.server.label} to ${if (nc.cut) "move" else "copy"}",
                     onCancel = { net.clearClip() },
                     onPaste = { net.pasteHere() },
                 )
-            } else if (c != null && !atShares) {
-                Surface(color = MaterialTheme.colorScheme.tertiaryContainer, tonalElevation = 3.dp) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-                    ) {
-                        Icon(Icons.Filled.ContentPaste, null)
-                        Text(
-                            "${FilesViewModel.plural(c.files.size, "item")} to ${if (c.cut) "move" else "upload"}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 12.dp),
-                        )
-                        TextButton(onClick = { vm.clearClip() }) { Text("Cancel") }
-                        TextButton(onClick = { net.upload(c.files, c.cut) { vm.clearClip() } }) {
-                            Text("Paste here", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+                c != null && !atShares -> PasteBar(
+                    text = "${FilesViewModel.plural(c.files.size, "item")} to ${if (c.cut) "move" else "upload"}",
+                    onCancel = { vm.clearClip() },
+                    onPaste = { net.upload(c.files, c.cut) { vm.clearClip() } },
+                )
             }
         },
     ) { padding ->
         Column(Modifier.padding(padding)) {
-            NetBreadcrumbs(loc, onGo = { net.go(it) })
-            if (loading && entries.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
-            loc.share?.let { sh -> spaces[sh] }?.takeIf { it.total > 0 }?.let { sp ->
-                Text(
-                    "${sizeText(sp.free)} free on ${loc.share}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (sp.free < sp.total / 10) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-            }
             Box(Modifier.fillMaxSize()) {
                 val err = error
                 when {
@@ -372,21 +354,23 @@ fun NetworkScreen(
                         onShareByName = { shareByName = true },
                         modifier = Modifier.align(Alignment.Center),
                     )
-                    entries.isEmpty() -> Text(
-                        when {
-                            !filter.isNullOrBlank() -> "Nothing here matches \"${filter!!.trim()}\""
-                            atShares -> "No shared folders found"
-                            else -> "This folder is empty"
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    entries.isEmpty() && !filter.isNullOrBlank() -> EmptyState(
+                        Icons.Filled.SearchOff,
+                        "Nothing here matches \"${filter!!.trim()}\"",
+                        modifier = Modifier.align(Alignment.Center),
+                    )
+                    entries.isEmpty() -> EmptyState(
+                        Icons.Filled.FolderOpen,
+                        if (atShares) "No shared folders found" else "This folder is empty",
+                        if (atShares) "Try \"Open a share by name\" in the ⋮ menu." else "Paste something here, or tap + to make a folder.",
                         modifier = Modifier.align(Alignment.Center),
                     )
                     atShares -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
                         items(entries, key = { it.path }) { e -> ShareRow(e.name, spaces[e.name], onClick = { click(e) }) }
                     }
                     prefs.grid -> LazyVerticalGrid(
-                        columns = GridCells.Adaptive(96.dp),
-                        contentPadding = PaddingValues(8.dp, 4.dp, 8.dp, 88.dp),
+                        columns = GridCells.Adaptive(104.dp),
+                        contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 96.dp),
                     ) {
                         items(entries, key = { it.path }) { e ->
                             FileCell(
@@ -464,57 +448,6 @@ fun NetworkScreen(
     }
 }
 
-/** The search box that replaces the title while filtering. Opens with the keyboard up. */
-@Composable
-private fun FilterField(value: String, onChange: (String) -> Unit, hint: String) {
-    val focus = remember { FocusRequester() }
-    val keyboard = LocalSoftwareKeyboardController.current
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    TextField(
-        value = value,
-        onValueChange = onChange,
-        placeholder = { Text(hint) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-        trailingIcon = if (value.isNotEmpty()) {
-            { IconButton(onClick = { onChange("") }) { Icon(Icons.Filled.Clear, "Clear") } }
-        } else null,
-        colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
-            focusedIndicatorColor = Color.Transparent,
-            unfocusedIndicatorColor = Color.Transparent,
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .focusRequester(focus),
-    )
-}
-
-@Composable
-fun PasteBar(text: String, onCancel: () -> Unit, onPaste: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.tertiaryContainer, tonalElevation = 3.dp) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-        ) {
-            Icon(Icons.Filled.ContentPaste, null)
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(start = 12.dp),
-            )
-            TextButton(onClick = onCancel) { Text("Cancel") }
-            TextButton(onClick = onPaste) { Text("Paste here", fontWeight = FontWeight.SemiBold) }
-        }
-    }
-}
-
 @Composable
 private fun ShareRow(name: String, space: Space?, onClick: () -> Unit) {
     Row(
@@ -522,12 +455,17 @@ private fun ShareRow(name: String, space: Space?, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .heightIn(min = 64.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
     ) {
-        Icon(Icons.Filled.FolderShared, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(32.dp))
-        Spacer(Modifier.width(16.dp))
+        Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(Icons.Filled.FolderShared, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+            }
+        }
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(name, style = MaterialTheme.typography.bodyLarge)
+            Text(name, style = MaterialTheme.typography.titleMedium)
             if (space != null && space.total > 0) {
                 Text(
                     "${sizeText(space.free)} free of ${sizeText(space.total)}",
@@ -537,6 +475,8 @@ private fun ShareRow(name: String, space: Space?, onClick: () -> Unit) {
                 LinearProgressIndicator(
                     progress = { (1f - space.free.toFloat() / space.total).coerceIn(0f, 1f) },
                     color = if (space.free < space.total / 10) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
                     modifier = Modifier
                         .padding(top = 6.dp, end = 16.dp)
                         .fillMaxWidth()

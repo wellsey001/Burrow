@@ -30,95 +30,61 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import com.wellsey.burrow.data.FileEntry
 import com.wellsey.burrow.ui.FilesViewModel
+import com.wellsey.burrow.ui.components.ActionBar
+import com.wellsey.burrow.ui.components.BarAction
 import com.wellsey.burrow.ui.components.ConfirmDeleteDialog
+import com.wellsey.burrow.ui.components.SelectionHeader
 import com.wellsey.burrow.ui.components.DetailsDialog
 import com.wellsey.burrow.ui.components.NameDialog
 import com.wellsey.burrow.util.openWith
 import com.wellsey.burrow.util.shareFiles
 
-/**
- * Top bar while files are selected. [canPasteHere] is false on list screens (search,
- * categories, cleanup), where "Compress" has no folder to put the zip in.
- */
-@OptIn(ExperimentalMaterial3Api::class)
+/** The top of the screen while files are selected: how many, clear, select all. */
 @Composable
 fun SelectionTopBar(
-    vm: FilesViewModel,
     chosen: List<FileEntry>,
     allCount: Int,
     onSelectAll: () -> Unit,
     onClear: () -> Unit,
+) {
+    SelectionHeader(
+        count = chosen.size,
+        onClear = onClear,
+        onSelectAll = if (chosen.size < allCount) onSelectAll else null,
+    )
+}
+
+/**
+ * What you can do with the selected files, along the bottom. [canPasteHere] is false on list
+ * screens (search, categories, cleanup), where "Compress" has no folder to put the zip in.
+ */
+@Composable
+fun SelectionActions(
+    vm: FilesViewModel,
+    chosen: List<FileEntry>,
+    onClear: () -> Unit,
     canPasteHere: Boolean = true,
 ) {
     val context = LocalContext.current
-    var menu by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<FileEntry?>(null) }
     var zipping by remember { mutableStateOf(false) }
     var details by remember { mutableStateOf<FileEntry?>(null) }
     val single = chosen.singleOrNull()
+    val pocket = remember(chosen) { com.wellsey.burrow.util.pocketLabel(context, chosen.map { it.file }) }
 
-    TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        navigationIcon = { IconButton(onClick = onClear) { Icon(Icons.Filled.Close, "Clear selection") } },
-        title = { Text("${chosen.size} selected") },
-        actions = {
-            IconButton(onClick = { vm.copy(chosen); onClear() }) { Icon(Icons.Filled.ContentCopy, "Copy") }
-            IconButton(onClick = { vm.cut(chosen); onClear() }) { Icon(Icons.Filled.ContentCut, "Move") }
-            IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Filled.Delete, "Delete") }
-            IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (chosen.none { it.isDir }) {
-                    DropdownMenuItem(
-                        text = { Text("Share") },
-                        leadingIcon = { Icon(Icons.Filled.Share, null) },
-                        onClick = { menu = false; shareFiles(context, chosen.map { it.file }) },
-                    )
-                }
-                val pocket = remember(chosen) { com.wellsey.burrow.util.pocketLabel(context, chosen.map { it.file }) }
-                if (pocket != null) {
-                    DropdownMenuItem(
-                        text = { Text(pocket) },
-                        leadingIcon = { Icon(Icons.Filled.Build, null) },
-                        onClick = { menu = false; com.wellsey.burrow.util.sendToPocketTool(context, chosen.map { it.file }) },
-                    )
-                }
-                if (single != null && !single.isDir) {
-                    DropdownMenuItem(
-                        text = { Text("Open with…") },
-                        leadingIcon = { Icon(Icons.Filled.OpenInNew, null) },
-                        onClick = { menu = false; openWith(context, single.file) },
-                    )
-                }
-                if (single != null) {
-                    DropdownMenuItem(
-                        text = { Text("Rename") },
-                        leadingIcon = { Icon(Icons.Filled.DriveFileRenameOutline, null) },
-                        onClick = { menu = false; renaming = single },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Details") },
-                        leadingIcon = { Icon(Icons.Filled.Info, null) },
-                        onClick = { menu = false; details = single },
-                    )
-                }
-                if (canPasteHere) {
-                    DropdownMenuItem(
-                        text = { Text("Compress to zip") },
-                        leadingIcon = { Icon(Icons.Filled.FolderZip, null) },
-                        onClick = { menu = false; zipping = true },
-                    )
-                }
-                if (chosen.size < allCount) {
-                    DropdownMenuItem(
-                        text = { Text("Select all") },
-                        leadingIcon = { Icon(Icons.Filled.SelectAll, null) },
-                        onClick = { menu = false; onSelectAll() },
-                    )
-                }
-            }
-        },
-    )
+    val actions = buildList {
+        add(BarAction("Copy", Icons.Filled.ContentCopy) { vm.copy(chosen); onClear() })
+        add(BarAction("Move", Icons.Filled.ContentCut) { vm.cut(chosen); onClear() })
+        if (chosen.none { it.isDir }) add(BarAction("Share", Icons.Filled.Share) { shareFiles(context, chosen.map { it.file }) })
+        add(BarAction("Delete", Icons.Filled.Delete, danger = true) { confirmDelete = true })
+        if (single != null) add(BarAction("Rename", Icons.Filled.DriveFileRenameOutline) { renaming = single })
+        if (single != null && !single.isDir) add(BarAction("Open with…", Icons.Filled.OpenInNew) { openWith(context, single.file) })
+        if (pocket != null) add(BarAction(pocket, Icons.Filled.Build) { com.wellsey.burrow.util.sendToPocketTool(context, chosen.map { it.file }) })
+        if (canPasteHere) add(BarAction("Compress to zip", Icons.Filled.FolderZip) { zipping = true })
+        if (single != null) add(BarAction("Details", Icons.Filled.Info) { details = single })
+    }
+    ActionBar(actions)
 
     if (confirmDelete) {
         ConfirmDeleteDialog(

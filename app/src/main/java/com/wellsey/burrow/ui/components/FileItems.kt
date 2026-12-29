@@ -18,8 +18,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -99,19 +103,23 @@ fun FileRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .background(if (selected) selectionTint() else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Box {
-            FileIcon(entry, 44.dp, thumbnails = thumbnails, thumbModel = thumbModel)
-            if (selectionMode) SelectMark(selected, Modifier.align(Alignment.BottomEnd))
+        if (selectionMode) {
+            SelectMark(selected)
+            Spacer(Modifier.width(12.dp))
         }
-        Spacer(Modifier.width(14.dp))
+        FileIcon(entry, 40.dp, thumbnails = thumbnails, thumbModel = thumbModel)
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
                 entry.name,
-                style = MaterialTheme.typography.bodyLarge,
+                // Folders in the heading face, so they stand out from files
+                style = if (entry.isDir) MaterialTheme.typography.titleMedium
+                else MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -122,6 +130,10 @@ fun FileRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        }
+        if (!entry.isDir) {
+            Spacer(Modifier.width(8.dp))
+            TypeBadge(entry.extension, typeStyle(entry).tint)
         }
     }
 }
@@ -138,13 +150,12 @@ fun FileCell(
     thumbModel: Any? = null,
 ) {
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = Modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clip(MaterialTheme.shapes.medium)
+            .background(if (selected) selectionTint() else Color.Transparent)
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-            .padding(6.dp),
+            .padding(4.dp),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
             FileIcon(entry, size = 400.dp, modifier = Modifier.fillMaxSize(), corner = 14.dp, thumbnails = thumbnails, thumbModel = thumbModel)
@@ -152,22 +163,26 @@ fun FileCell(
         }
         Text(
             entry.name,
-            style = MaterialTheme.typography.labelMedium,
+            style = if (entry.isDir) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelMedium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.height(34.dp),
+            modifier = Modifier.height(34.dp).padding(horizontal = 2.dp),
         )
     }
 }
 
 @Composable
 fun SelectMark(selected: Boolean, modifier: Modifier = Modifier) {
-    Icon(
-        if (selected) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
-        contentDescription = if (selected) "Selected" else "Not selected",
-        tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+    val scheme = MaterialTheme.colorScheme
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
-            .size(20.dp)
-            .background(MaterialTheme.colorScheme.surface, CircleShape),
-    )
+            .size(24.dp)
+            .clip(CircleShape)
+            .background(if (selected) scheme.primary else scheme.surface)
+            .border(2.dp, if (selected) scheme.primary else scheme.outline, CircleShape)
+            .semantics { contentDescription = if (selected) "Selected" else "Not selected" },
+    ) {
+        if (selected) Icon(Icons.Filled.Check, null, tint = scheme.onPrimary, modifier = Modifier.size(16.dp))
+    }
 }

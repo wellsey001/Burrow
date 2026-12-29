@@ -38,6 +38,11 @@ import com.wellsey.burrow.data.FileEntry
 import com.wellsey.burrow.ui.FilesViewModel
 import com.wellsey.burrow.ui.components.FileRow
 import kotlinx.coroutines.delay
+import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextField
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 
@@ -76,7 +81,7 @@ fun SearchScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        OutlinedTextField(
+        TextField(
             value = query,
             onValueChange = { query = it },
             placeholder = { Text("Search file names") },
@@ -87,7 +92,13 @@ fun SearchScreen(
                 if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Filled.Close, "Clear") }
             },
             singleLine = true,
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.medium,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -110,10 +121,11 @@ fun SearchScreen(
         Box(Modifier.fillMaxSize()) {
             when {
                 query.isBlank() -> {}
-                results.isEmpty() && !searching -> Text(
+                results.isEmpty() && !searching -> com.wellsey.burrow.ui.components.EmptyState(
+                    androidx.compose.material.icons.Icons.Filled.SearchOff,
                     "No matches for \"$query\"",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(24.dp),
+                    "Check the spelling, or search everywhere.",
+                    modifier = Modifier.align(Alignment.TopCenter),
                 )
                 else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp, top = 4.dp)) {
                     items(results, key = { it.path }) { e ->
