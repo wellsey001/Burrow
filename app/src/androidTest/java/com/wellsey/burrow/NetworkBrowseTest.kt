@@ -209,7 +209,8 @@ class NetworkBrowseTest {
             waitFor("biggest first") { top("big.bin") < top("song.mp3") && top("big.bin") < top("clip.mp4") }
             compose.onNodeWithText("Name").performClick()
             compose.onNodeWithText("A to Z").performClick()
-            Espresso.pressBack() // close the menu
+            inst.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK) // close the menu
+            waitFor("sort menu closes") { !shows("Z to A") && !shows("A to Z") }
 
             // Filter as you type
             compose.onNodeWithContentDescription("Filter").performClick()
